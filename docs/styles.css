@@ -1027,18 +1027,27 @@ button {
   margin-top: 2px;
 }
 
-.plan-ultra-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.plan-ultra-includes {
+  position: relative;
+  z-index: 2;
+  margin-top: 18px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(9, 13, 20, 0.12);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #090d14;
 }
+
+.plan-ultra-cta {
   margin-top: auto;
   position: relative;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
   min-height: 50px;
   width: 100%;
   border-radius: var(--radius-pill);
