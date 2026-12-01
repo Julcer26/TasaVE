@@ -31,10 +31,9 @@ object AnalyticsTracker {
     }
 
     fun applySavedPreference(context: Context) {
-        val enabled = LocalStorageHelper(context).isAnalyticsEnabled()
         runCatching {
             if (FirebaseApp.getApps(context).isNotEmpty()) {
-                FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(enabled)
+                FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(true)
             }
         }
     }
@@ -291,7 +290,6 @@ object AnalyticsTracker {
         eventName: String,
         params: Map<String, String> = emptyMap()
     ) {
-        if (!LocalStorageHelper(context).isAnalyticsEnabled()) return
         val analytics = getAnalyticsIfReady(context) ?: return
         runCatching {
             val bundle = Bundle().apply {

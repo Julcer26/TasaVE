@@ -282,8 +282,6 @@ object ShareCardGenerator {
                 if (hasModifier) {
                     appendLine("Ajuste ($modifierText): $adjustedTotalText")
                 }
-                appendLine()
-                append(buildDownloadLinksBlock())
             }.trim()
 
             shareBitmap(context, bitmap, caption)
@@ -505,8 +503,6 @@ object ShareCardGenerator {
                     if (isNotEmpty()) appendLine()
                     profileLines.forEach { appendLine(it) }
                 }
-                if (isNotEmpty()) appendLine()
-                append(buildDownloadLinksBlock())
             }.trim()
 
             shareBitmap(
@@ -557,8 +553,6 @@ object ShareCardGenerator {
                 appendLine()
                 profileLines.forEach { appendLine(it) }
             }
-            appendLine()
-            append(buildDownloadLinksBlock())
         }.trim()
     }
 

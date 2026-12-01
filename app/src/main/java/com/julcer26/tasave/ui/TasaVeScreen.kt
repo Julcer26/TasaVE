@@ -465,7 +465,7 @@ fun TasaVeScreen(
                 Triple(AppTab.CONVERTER, Icons.Default.CurrencyExchange, AppTab.CONVERTER.label),
                 Triple(AppTab.CART, Icons.Default.ShoppingCart, AppTab.CART.label),
                 Triple(AppTab.MARKET, Icons.Default.GridView, AppTab.MARKET.label),
-                Triple(AppTab.CHECKOUT, Icons.Default.PointOfSale, AppTab.CHECKOUT.label)
+                Triple(AppTab.CHECKOUT, Icons.Default.Badge, AppTab.CHECKOUT.label)
             )
             val dockContainerColor = if (isDark) Color(0xF50D131D) else Color(0xFFFFFFFF)
             val dockBorderColor = if (isDark) Color(0x18FFFFFF) else Color(0x1A0F172A)
@@ -1480,13 +1480,7 @@ fun TasaVeScreen(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    val includeLink = !isUltraUser
-                                    val plainShareBody = buildString {
-                                        append("$fromStr = $toStr\n$rateName: $shareRateDisplay")
-                                        if (includeLink) {
-                                            append("\nCalculado con Tasa VE • tasave.net")
-                                        }
-                                    }
+                                    val plainShareBody = "$fromStr = $toStr\n$rateName: $shareRateDisplay"
                                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, plainShareBody)
@@ -1495,7 +1489,7 @@ fun TasaVeScreen(
                                         context,
                                         currentRateInfo?.key ?: viewModel.selectedRateKey,
                                         "text",
-                                        includeLink
+                                        false
                                     )
                                     context.startActivity(Intent.createChooser(sendIntent, "Compartir cálculo"))
                                 },
@@ -1920,12 +1914,10 @@ fun TasaVeScreen(
             isAdFreePassActive = isAdFreePassActive,
             canClaimAdFreePassToday = canClaimAdFreePassToday,
             isRewardedAdLoading = isRewardedAdLoading,
-            analyticsEnabled = analyticsEnabled,
             debugTier = debugTier,
             ultraMonthlyPrice = ultraMonthlyPrice,
             onDismiss = { showSettings = false },
             onToggleTheme = { viewModel.toggleTheme() },
-            onToggleAnalytics = { viewModel.setAnalyticsEnabled(it) },
             onSelectDebugTier = { tier -> viewModel.setDebugTier(tier) },
             onOpenPlans = {
                 showSettings = false
@@ -2392,12 +2384,10 @@ fun SleekSettingsDialog(
     isAdFreePassActive: Boolean = false,
     canClaimAdFreePassToday: Boolean = true,
     isRewardedAdLoading: Boolean = false,
-    analyticsEnabled: Boolean = true,
     debugTier: UserTier,
     ultraMonthlyPrice: String,
     onDismiss: () -> Unit,
     onToggleTheme: () -> Unit,
-    onToggleAnalytics: (Boolean) -> Unit = {},
     onSelectDebugTier: (UserTier) -> Unit,
     onOpenPlans: () -> Unit,
     onWatchAdFreePass: (() -> Unit)? = null,
@@ -2875,44 +2865,6 @@ fun SleekSettingsDialog(
                             }
                         }
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) Color(0x0DFFFFFF) else Color(0x0A0F172A))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Analytics,
-                            contentDescription = null,
-                            tint = Color(0xFF10B981),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Estadísticas anónimas",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = textPrimary
-                            )
-                            Text(
-                                text = "Nunca envía montos ni datos bancarios",
-                                fontSize = 10.sp,
-                                color = textSecondary
-                            )
-                        }
-                        Switch(
-                            checked = analyticsEnabled,
-                            onCheckedChange = onToggleAnalytics,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFF10B981),
-                                checkedTrackColor = Color(0x4D10B981)
-                            )
-                        )
-                    }
 
                     LegalMenuRow(
                         icon = Icons.Default.PrivacyTip,

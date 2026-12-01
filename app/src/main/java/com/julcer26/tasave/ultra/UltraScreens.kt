@@ -2355,8 +2355,6 @@ fun CheckoutTab(
                     }
                 }
             }
-            if (isNotEmpty()) appendLine()
-            append(ShareCardGenerator.buildDownloadLinksBlock())
         }.trim()
     }
 
@@ -3925,7 +3923,7 @@ fun PlansComparisonDialog(
     val textPrimary = if (isDark) Color.White else Color(0xFF0F172A)
     val textSecondary = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
 
-    var selectedYearly by remember { mutableStateOf(true) }
+    var selectedYearly by remember { mutableStateOf(false) }
 
     val (headline, subtitle) = when (triggerSource) {
         "cart_limit", "cart_tax" ->
@@ -4009,10 +4007,53 @@ fun PlansComparisonDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Yearly Option (Preselected, Best Value)
+                            // Monthly Option (First & Preselected)
                             Column(
                                 modifier = Modifier
-                                    .weight(1.15f)
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (!selectedYearly) Color(0x33F59E0B) else cardBg
+                                    )
+                                    .border(
+                                        width = if (!selectedYearly) 2.dp else 1.dp,
+                                        color = if (!selectedYearly) AmberUltra else Color(0x3394A3B8),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable {
+                                        selectedYearly = false
+                                        com.julcer26.tasave.analytics.AnalyticsTracker.logPaywallPlanSelected(
+                                            context, "monthly", false
+                                        )
+                                    }
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "MENSUAL",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textSecondary
+                                )
+                                Text(
+                                    text = ultraMonthlyPrice,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = textPrimary
+                                )
+                                Text(
+                                    text = "Cancela cuando quieras",
+                                    fontSize = 10.sp,
+                                    color = textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            // Yearly Option (Second, Save 33%)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.08f)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
                                         if (selectedYearly) Color(0x33F59E0B) else cardBg
@@ -4057,49 +4098,6 @@ fun PlansComparisonDialog(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = EmeraldLight
-                                )
-                            }
-
-                            // Monthly Option
-                            Column(
-                                modifier = Modifier
-                                    .weight(0.95f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        if (!selectedYearly) Color(0x33F59E0B) else cardBg
-                                    )
-                                    .border(
-                                        width = if (!selectedYearly) 2.dp else 1.dp,
-                                        color = if (!selectedYearly) AmberUltra else Color(0x3394A3B8),
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
-                                    .clickable {
-                                        selectedYearly = false
-                                        com.julcer26.tasave.analytics.AnalyticsTracker.logPaywallPlanSelected(
-                                            context, "monthly", false
-                                        )
-                                    }
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "MENSUAL",
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textSecondary
-                                )
-                                Text(
-                                    text = ultraMonthlyPrice,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = textPrimary
-                                )
-                                Text(
-                                    text = "Cancela cuando quieras",
-                                    fontSize = 10.sp,
-                                    color = textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
