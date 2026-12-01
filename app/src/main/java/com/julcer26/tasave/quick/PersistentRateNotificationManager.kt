@@ -31,6 +31,8 @@ object PersistentRateNotificationManager {
 
     const val CHANNEL_ID = "tasave_live_rates_bar"
     const val NOTIFICATION_ID = 2002
+    const val BCV_ALERT_CHANNEL_ID = "tasave_bcv_tomorrow_alert"
+    const val BCV_ALERT_NOTIFICATION_ID = 2003
 
     fun canShowPersistentNotification(
         isUltraActive: Boolean,
@@ -162,6 +164,71 @@ object PersistentRateNotificationManager {
             nm.notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             // Permission may have been revoked between check and notify
+        }
+    }
+
+    fun showBcvTomorrowAlertIfNew(context: Context): Boolean {
+        val storage = LocalStorageHelper(context)
+        if (!storage.isEffectiveUltraActive()) return false
+        if (!storage.isBcvTomorrowAlertEnabled()) return false
+        if (!hasNotificationPermission(context)) return false
+
+        val bundle = storage.getAllCachedRates()
+        val nextUsd = bundle.nextUsdBcv ?: return false
+        val nextDateIso = bundle.nextBcvDateIso?.takeIf { it.isNotBlank() } ?: return false
+        if (nextUsd.rate <= 0.0) return false
+        if (storage.getLastAlertedBcvDateIso() == nextDateIso) return false
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (manager != null && manager.getNotificationChannel(BCV_ALERT_CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    BCV_ALERT_CHANNEL_ID,
+                    "Nueva tasa BCV mañana (Ultra)",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Aviso puntual cuando el BCV publica la tasa oficial del siguiente día hábil."
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+
+        val shortDate = com.julcer26.tasave.data.TasaVeRepository.formatIsoShortDate(nextDateIso)
+        val usdStr = VeNumberFormat.formatRate(nextUsd.rate, 4)
+        val eurVal = bundle.nextEurBcv?.rate
+        val eurPart = if (eurVal != null && eurVal > 0.0) {
+            " • EUR: Bs. ${VeNumberFormat.formatRate(eurVal, 4)}"
+        } else ""
+        val pct = nextUsd.changePercent
+        val pctPart = if (pct != null && pct != 0.0) {
+            val sign = if (pct > 0) "+" else ""
+            " ($sign${VeNumberFormat.formatPercent(pct, 2)}%)"
+        } else ""
+
+        val openIntent = android.content.Intent(context, com.julcer26.tasave.MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            304,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, BCV_ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Nueva tasa BCV ($shortDate): Bs. $usdStr$pctPart")
+            .setContentText("USD BCV: Bs. $usdStr$eurPart")
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(BCV_ALERT_NOTIFICATION_ID, notification)
+            storage.setLastAlertedBcvDateIso(nextDateIso)
+            com.julcer26.tasave.analytics.AnalyticsTracker.logBcvTomorrowAlertSent(context)
+            true
+        } catch (_: SecurityException) {
+            false
         }
     }
 }

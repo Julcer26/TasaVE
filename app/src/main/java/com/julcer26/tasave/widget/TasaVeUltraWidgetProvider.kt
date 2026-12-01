@@ -22,11 +22,22 @@ import java.util.Locale
 
 class TasaVeUltraWidgetProvider : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        com.julcer26.tasave.ultra.RateSyncWorker.syncSchedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        com.julcer26.tasave.ultra.RateSyncWorker.syncSchedule(context)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        com.julcer26.tasave.ultra.RateSyncWorker.syncSchedule(context)
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId)
         }

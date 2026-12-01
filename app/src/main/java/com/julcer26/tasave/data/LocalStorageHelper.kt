@@ -60,6 +60,12 @@ class LocalStorageHelper(context: Context) {
         private const val KEY_SCAN_DATE = "scanner_last_date"
         private const val KEY_SCAN_COUNT_TODAY = "scanner_count_today"
         private const val KEY_SCAN_BONUS_TODAY = "scanner_bonus_today"
+        private const val KEY_SCAN_BONUS_CLAIMS_TODAY = "scanner_bonus_claims_today"
+        private const val KEY_AD_FREE_PASS_CLAIMED_DATE = "ad_free_pass_claimed_date"
+        private const val KEY_BCV_TOMORROW_ALERT_ENABLED = "bcv_tomorrow_alert_enabled"
+        private const val KEY_LAST_ALERTED_BCV_DATE_ISO = "last_alerted_bcv_date_iso"
+        private const val KEY_DISMISSED_WHATSAPP_TIP = "dismissed_whatsapp_tip"
+        private const val KEY_DISMISSED_WIDGET_TIP = "dismissed_widget_tip"
 
         // Ultra local persistence keys
         private const val KEY_CART_ITEMS_JSON = "ultra_cart_items_json"
@@ -288,16 +294,29 @@ class LocalStorageHelper(context: Context) {
         return (totalAllowed - nextUsed).coerceAtLeast(0)
     }
 
+    fun canClaimRewardedScanBonusToday(): Boolean {
+        val today = todayDateKey()
+        val savedDate = prefs.getString(KEY_SCAN_DATE, null)
+        if (savedDate != today) return true
+        val claims = prefs.getInt(KEY_SCAN_BONUS_CLAIMS_TODAY, 0)
+        return claims < 1
+    }
+
     fun grantRewardedScanBonus(extraScans: Int = UltraMath.REWARDED_SCAN_BONUS): Int {
         val today = todayDateKey()
         val savedDate = prefs.getString(KEY_SCAN_DATE, null)
         val currentUsed = if (savedDate == today) prefs.getInt(KEY_SCAN_COUNT_TODAY, 0) else 0
         val currentBonus = if (savedDate == today) prefs.getInt(KEY_SCAN_BONUS_TODAY, 0) else 0
+        val currentClaims = if (savedDate == today) prefs.getInt(KEY_SCAN_BONUS_CLAIMS_TODAY, 0) else 0
+        if (currentClaims >= 1) {
+            return ((MAX_FREE_SCANS_PER_DAY + currentBonus) - currentUsed).coerceAtLeast(0)
+        }
         val nextBonus = currentBonus + extraScans.coerceAtLeast(1)
         prefs.edit()
             .putString(KEY_SCAN_DATE, today)
             .putInt(KEY_SCAN_COUNT_TODAY, currentUsed)
             .putInt(KEY_SCAN_BONUS_TODAY, nextBonus)
+            .putInt(KEY_SCAN_BONUS_CLAIMS_TODAY, currentClaims + 1)
             .apply()
         return ((MAX_FREE_SCANS_PER_DAY + nextBonus) - currentUsed).coerceAtLeast(0)
     }
@@ -574,9 +593,17 @@ class LocalStorageHelper(context: Context) {
 
     fun getAdFreePassUntilMs(): Long = prefs.getLong(KEY_AD_FREE_PASS_UNTIL_MS, 0L)
 
-    fun grantAdFreePassHours(hours: Int = 12, nowMs: Long = System.currentTimeMillis()): Long {
+    fun canClaimAdFreePassToday(): Boolean {
+        val today = todayDateKey()
+        return prefs.getString(KEY_AD_FREE_PASS_CLAIMED_DATE, null) != today
+    }
+
+    fun grantAdFreePassHours(hours: Int = 4, nowMs: Long = System.currentTimeMillis()): Long {
         val until = maxOf(getAdFreePassUntilMs(), nowMs) + hours * 3_600_000L
-        prefs.edit().putLong(KEY_AD_FREE_PASS_UNTIL_MS, until).apply()
+        prefs.edit()
+            .putLong(KEY_AD_FREE_PASS_UNTIL_MS, until)
+            .putString(KEY_AD_FREE_PASS_CLAIMED_DATE, todayDateKey())
+            .apply()
         return until
     }
 
@@ -647,6 +674,34 @@ class LocalStorageHelper(context: Context) {
 
     fun setPersistentRateNotifEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PERSISTENT_RATE_NOTIF_ENABLED, enabled).apply()
+    }
+
+    fun isBcvTomorrowAlertEnabled(): Boolean =
+        prefs.getBoolean(KEY_BCV_TOMORROW_ALERT_ENABLED, false)
+
+    fun setBcvTomorrowAlertEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BCV_TOMORROW_ALERT_ENABLED, enabled).apply()
+    }
+
+    fun getLastAlertedBcvDateIso(): String? =
+        prefs.getString(KEY_LAST_ALERTED_BCV_DATE_ISO, null)
+
+    fun setLastAlertedBcvDateIso(iso: String) {
+        prefs.edit().putString(KEY_LAST_ALERTED_BCV_DATE_ISO, iso).apply()
+    }
+
+    fun isWhatsappTipDismissed(): Boolean =
+        prefs.getBoolean(KEY_DISMISSED_WHATSAPP_TIP, false)
+
+    fun dismissWhatsappTip() {
+        prefs.edit().putBoolean(KEY_DISMISSED_WHATSAPP_TIP, true).apply()
+    }
+
+    fun isWidgetTipDismissed(): Boolean =
+        prefs.getBoolean(KEY_DISMISSED_WIDGET_TIP, false)
+
+    fun dismissWidgetTip() {
+        prefs.edit().putBoolean(KEY_DISMISSED_WIDGET_TIP, true).apply()
     }
 
     fun isHideSensitiveData(): Boolean =

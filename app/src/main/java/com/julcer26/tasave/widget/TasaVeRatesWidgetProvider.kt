@@ -130,11 +130,22 @@ object WidgetCalcMath {
 
 class TasaVeRatesWidgetProvider : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        com.julcer26.tasave.ultra.RateSyncWorker.syncSchedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        com.julcer26.tasave.ultra.RateSyncWorker.syncSchedule(context)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        com.julcer26.tasave.ultra.RateSyncWorker.syncSchedule(context)
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId)
         }
@@ -151,6 +162,15 @@ class TasaVeRatesWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        fun hasAnyPinnedWidgets(context: Context): Boolean {
+            return runCatching {
+                val manager = AppWidgetManager.getInstance(context)
+                val freeIds = manager.getAppWidgetIds(ComponentName(context, TasaVeRatesWidgetProvider::class.java))
+                val ultraIds = manager.getAppWidgetIds(ComponentName(context, TasaVeUltraWidgetProvider::class.java))
+                freeIds.isNotEmpty() || ultraIds.isNotEmpty()
+            }.getOrDefault(false)
+        }
+
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val freeComponent = ComponentName(context, TasaVeRatesWidgetProvider::class.java)

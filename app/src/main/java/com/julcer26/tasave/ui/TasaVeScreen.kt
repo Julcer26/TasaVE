@@ -104,9 +104,13 @@ fun TasaVeScreen(
     val debugTier by viewModel.debugTier.collectAsStateWithLifecycle()
     val ultraMonthlyPrice by viewModel.ultraMonthlyPrice.collectAsStateWithLifecycle()
     val ultraYearlyPrice by viewModel.ultraYearlyPrice.collectAsStateWithLifecycle()
+    val hasYearlyFreeTrial by viewModel.hasYearlyFreeTrial.collectAsStateWithLifecycle()
+    val yearlyTrialLabel by viewModel.yearlyTrialLabel.collectAsStateWithLifecycle()
     val purchaseStatus by viewModel.purchaseStatusMessage.collectAsStateWithLifecycle()
     val historyList by viewModel.historyState.collectAsStateWithLifecycle()
     val remainingFreeScans by viewModel.remainingFreeScans.collectAsStateWithLifecycle()
+    val canClaimRewardedScanBonus by viewModel.canClaimRewardedScanBonus.collectAsStateWithLifecycle()
+    val canClaimAdFreePassToday by viewModel.canClaimAdFreePassToday.collectAsStateWithLifecycle()
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val cartIvaEnabled by viewModel.cartIvaEnabled.collectAsStateWithLifecycle()
     val cartIgtfEnabled by viewModel.cartIgtfEnabled.collectAsStateWithLifecycle()
@@ -117,6 +121,10 @@ fun TasaVeScreen(
     val customBrandName by viewModel.customBrandName.collectAsStateWithLifecycle()
     val customBrandLogoRevision by viewModel.customBrandLogoRevision.collectAsStateWithLifecycle()
     val persistentNotifEnabled by viewModel.persistentNotifEnabled.collectAsStateWithLifecycle()
+    val bcvTomorrowAlertEnabled by viewModel.bcvTomorrowAlertEnabled.collectAsStateWithLifecycle()
+    val analyticsEnabled by viewModel.analyticsEnabled.collectAsStateWithLifecycle()
+    val whatsappTipDismissed by viewModel.whatsappTipDismissed.collectAsStateWithLifecycle()
+    val widgetTipDismissed by viewModel.widgetTipDismissed.collectAsStateWithLifecycle()
 
     val adFreePassUntilMs by viewModel.adFreePassUntilMs.collectAsStateWithLifecycle()
     val isAdFreePassActive = adFreePassUntilMs > System.currentTimeMillis()
@@ -142,8 +150,15 @@ fun TasaVeScreen(
     var showScanner by remember { mutableStateOf(false) }
     var scannerForCart by remember { mutableStateOf(false) }
     var scannedDuringDialog by remember { mutableStateOf(false) }
+    var burstScanCount by remember { mutableStateOf(0) }
     var showPlansDialog by remember { mutableStateOf(false) }
+    var paywallTriggerSource by remember { mutableStateOf("manual") }
     var showCalendarDialog by remember { mutableStateOf(false) }
+
+    val openPaywall: (String) -> Unit = { source ->
+        paywallTriggerSource = source
+        showPlansDialog = true
+    }
 
     LaunchedEffect(isUltraUser, isDark) {
         AnalyticsTracker.syncUserProperties(context, isUltra = isUltraUser, isDark = isDark)
@@ -151,7 +166,7 @@ fun TasaVeScreen(
 
     LaunchedEffect(showPlansDialog) {
         if (showPlansDialog) {
-            AnalyticsTracker.logPlansOpened(context, isUltra = isUltraUser)
+            AnalyticsTracker.logPlansOpened(context, isUltra = isUltraUser, triggerSource = paywallTriggerSource)
         }
     }
 
@@ -178,34 +193,39 @@ fun TasaVeScreen(
             com.julcer26.tasave.widget.TasaVeUltraWidgetProvider.LAUNCH_SCANNER -> {
                 viewModel.refreshRemainingFreeScans()
                 scannerForCart = false
+                burstScanCount = 0
                 showScanner = true
                 onConsumeWidgetAction()
             }
             com.julcer26.tasave.widget.TasaVeUltraWidgetProvider.LAUNCH_PLANS,
             "open_plans" -> {
-                showPlansDialog = true
+                openPaywall("widget_lock")
                 onConsumeWidgetAction()
             }
         }
     }
 
     val triggerWatchAdFreePass: () -> Unit = {
-        AnalyticsTracker.logAction(context, "ad_free_pass_clicked")
-        rewardedAdManager.showOrLoad(
-            activity = activity,
-            onRewarded = {
-                viewModel.grantAdFreePass12Hours()
-                AnalyticsTracker.logAction(context, "ad_free_pass_granted")
-                Toast.makeText(
-                    context,
-                    "¡Pase de 12 horas sin anuncios activado!",
-                    Toast.LENGTH_LONG
-                ).show()
-            },
-            onError = { msg ->
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            }
-        )
+        if (!canClaimAdFreePassToday) {
+            Toast.makeText(context, "Ya usaste tu pase sin anuncios de hoy.", Toast.LENGTH_SHORT).show()
+        } else {
+            AnalyticsTracker.logAction(context, "ad_free_pass_clicked")
+            rewardedAdManager.showOrLoad(
+                activity = activity,
+                onRewarded = {
+                    viewModel.grantAdFreePassHours(4)
+                    AnalyticsTracker.logRewardedAdCompleted(context, "ad_free_pass")
+                    Toast.makeText(
+                        context,
+                        "¡Pase de 4 horas sin anuncios activado!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                },
+                onError = { msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
     }
 
     LaunchedEffect(purchaseStatus) {
@@ -266,8 +286,8 @@ fun TasaVeScreen(
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.clickable { showPlansDialog = true }
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.clickable { openPaywall("topbar") }
                     ) {
                         // Custom logo container displaying the internal app logo
                         Box(
@@ -299,25 +319,34 @@ fun TasaVeScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (isUltraUser) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isUltraUser) {
                                         Brush.horizontalGradient(
                                             listOf(Color(0xFFF59E0B), Color(0xFFEA580C))
                                         )
-                                    )
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = "ULTRA",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.Black,
-                                    maxLines = 1
+                                    } else {
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0x33F59E0B), Color(0x26EA580C))
+                                        )
+                                    }
                                 )
-                            }
+                                .border(
+                                    width = if (isUltraUser) 0.dp else 1.dp,
+                                    color = if (isUltraUser) Color.Transparent else Color(0x88F59E0B),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (isUltraUser) "ULTRA" else "★ ULTRA",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (isUltraUser) Color.Black else Color(0xFFF59E0B),
+                                maxLines = 1
+                            )
                         }
                     }
                 },
@@ -331,6 +360,7 @@ fun TasaVeScreen(
                             .clip(CircleShape)
                             .background(if (isDark) Color(0x1F94A3B8) else Color(0x0F000000))
                             .clickable {
+                                viewModel.ensureHistoricalRatesLoaded()
                                 showCalendarDialog = true
                                 AnalyticsTracker.logCalendarOpened(context)
                             },
@@ -484,13 +514,6 @@ fun TasaVeScreen(
                                         if (currentTab != tab) {
                                             currentTab = tab
                                             AnalyticsTracker.logTabOpened(context, tab.label)
-                                            if (tab != AppTab.CONVERTER) {
-                                                interstitialAdManager.maybeShowAfterAction(
-                                                    activity = activity,
-                                                    isAdFree = isAdsDisabled,
-                                                    appLaunchCount = viewModel.appLaunchCount
-                                                )
-                                            }
                                         }
                                     }
                                     .padding(vertical = 7.dp, horizontal = 4.dp),
@@ -562,6 +585,8 @@ fun TasaVeScreen(
                         isAdFreePassActive = isAdFreePassActive,
                         ultraPrice = ultraMonthlyPrice,
                         uiState = uiState,
+                        effectiveUsdBcv = viewModel.getEffectiveUsdBcv(),
+                        effectiveEurBcv = viewModel.getEffectiveEurBcv(),
                         cartItems = cartItems,
                         applyIva = cartIvaEnabled,
                         applyIgtf = cartIgtfEnabled,
@@ -578,6 +603,7 @@ fun TasaVeScreen(
                         onScanToCart = {
                             viewModel.refreshRemainingFreeScans()
                             scannerForCart = true
+                            burstScanCount = 0
                             showScanner = true
                         },
                         onUpdateQuantity = { id, delta -> viewModel.updateCartItemQuantity(id, delta) },
@@ -585,7 +611,8 @@ fun TasaVeScreen(
                         onClearCart = { viewModel.clearCart() },
                         onToggleIva = { viewModel.toggleCartIva() },
                         onToggleIgtf = { viewModel.toggleCartIgtf() },
-                        onOpenPlans = { showPlansDialog = true }
+                        onOpenPlans = { openPaywall("cart_limit") },
+                        onOpenPlansWithTrigger = { trigger -> openPaywall(trigger) }
                     )
                 }
                 AppTab.MARKET -> {
@@ -598,10 +625,15 @@ fun TasaVeScreen(
                         snapshots = rateSnapshots,
                         isHistoryLoading = isHistoryLoading,
                         persistentNotifEnabled = persistentNotifEnabled,
+                        bcvTomorrowAlertEnabled = bcvTomorrowAlertEnabled,
+                        whatsappTipDismissed = whatsappTipDismissed,
                         onTrackUtilTool = { toolKey -> AnalyticsTracker.logUtilToolOpened(context, toolKey) },
                         onRefreshHistory = { viewModel.fetchHistoricalRates(forceRefresh = true) },
                         onTogglePersistentNotif = { viewModel.setPersistentRateNotifEnabled(it) },
-                        onOpenPlans = { showPlansDialog = true }
+                        onToggleBcvTomorrowAlert = { viewModel.setBcvTomorrowAlertEnabled(it) },
+                        onDismissWhatsappTip = { viewModel.dismissWhatsappTip() },
+                        onOpenPlans = { openPaywall("notif_lock") },
+                        onOpenPlansWithTrigger = { trigger -> openPaywall(trigger) }
                     )
                 }
                 AppTab.CHECKOUT -> {
@@ -613,6 +645,7 @@ fun TasaVeScreen(
                         uiState = uiState,
                         effectiveUsdBcv = viewModel.getEffectiveUsdBcv(),
                         effectiveEurBcv = viewModel.getEffectiveEurBcv(),
+                        cartTotalUsd = viewModel.getCartTotalUsd(),
                         paymentProfiles = paymentProfiles,
                         selectedProfileId = selectedPaymentProfileId,
                         onSelectProfile = { viewModel.selectPaymentProfile(it) },
@@ -623,7 +656,8 @@ fun TasaVeScreen(
                         onSaveCustomBrandName = { viewModel.saveCustomBrandName(it) },
                         onImportCustomBrandLogo = { viewModel.importCustomBrandLogo(it) },
                         onRemoveCustomBrandLogo = { viewModel.removeCustomBrandLogo() },
-                        onOpenPlans = { showPlansDialog = true }
+                        onOpenPlans = { openPaywall("profile_limit") },
+                        onOpenPlansWithTrigger = { trigger -> openPaywall(trigger) }
                     )
                 }
                 AppTab.CONVERTER -> {
@@ -632,99 +666,25 @@ fun TasaVeScreen(
                             .fillMaxSize()
                             .padding(horizontal = 16.dp)
                             .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Non-intrusive Top Banner Ad (hidden for Ultra users or 12h ad-free pass holders)
+            // Non-intrusive Top Banner Ad (hidden for Ultra users or active ad-free pass)
             TopBannerAd(
                 isDark = isDark,
                 isUltraUser = isUltraUser,
                 isAdFreePassActive = isAdFreePassActive
             )
 
-            // Relocated sleek Ultra banner
-            if (!isUltraUser) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (isDark) Color(0x1AF59E0B) else Color(0x1FF59E0B)
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = Color(0x4DF59E0B),
-                            shape = RoundedCornerShape(20.dp)
-                        )
-                        .clickable { showPlansDialog = true }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x2EF59E0B)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.WorkspacePremium,
-                                contentDescription = "Tasa VE Ultra",
-                                tint = Color(0xFFF59E0B),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "Tasa VE Ultra • $ultraMonthlyPrice",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Cero anuncios, escáner ∞, carrito ∞ + IVA/IGTF, barra fija y perfiles ∞",
-                                fontSize = 10.sp,
-                                color = textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFFF59E0B), Color(0xFFEA580C))
-                                )
-                            )
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "ULTRA",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.Black
-                        )
-                    }
-                }
-            }
-
-            // Resilience & Offline alerts banner
-            if (uiState.isOfflineError || (uiState.usdBcv?.isLocalOffline == true)) {
+            // Resilience & Offline alerts banner (differentiated fallback vs partial vs cached)
+            if (uiState.isOfflineError || uiState.isPartialOffline || !uiState.hasRealCache) {
+                val isExampleFallback = !uiState.hasRealCache && uiState.isOfflineError
+                val isPartial = uiState.isPartialOffline && !uiState.isOfflineError
+                val alertColor = if (isPartial) Color(0xFFF59E0B) else Color(0xFFEF4444)
                 GlassCard(
                     isDark = isDark,
                     modifier = Modifier.fillMaxWidth(),
-                    glowColor = Color(0xFFEF4444)
+                    glowColor = alertColor
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -732,19 +692,27 @@ fun TasaVeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CloudOff,
-                            contentDescription = "Sin conexión",
-                            tint = Color(0xFFEF4444)
+                            imageVector = if (isPartial) Icons.Default.WifiTetheringError else Icons.Default.CloudOff,
+                            contentDescription = "Estado de conexión",
+                            tint = alertColor
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Modo Fuera de Línea",
+                                text = when {
+                                    isExampleFallback -> "Sin conexión • Tasas de ejemplo"
+                                    isPartial -> "Actualización parcial"
+                                    else -> "Modo Fuera de Línea"
+                                },
                                 fontWeight = FontWeight.Bold,
                                 color = textPrimary,
                                 fontSize = 12.sp
                             )
                             Text(
-                                text = "Mostrando tasas de cambio guardadas localmente.",
+                                text = when {
+                                    isExampleFallback -> "Conéctate a internet y pulsa Refrescar para cargar las tasas reales del día."
+                                    isPartial -> "Algunas tasas se muestran desde la última caché guardada."
+                                    else -> "Mostrando las últimas tasas guardadas en tu teléfono."
+                                },
                                 color = textSecondary,
                                 fontSize = 10.sp
                             )
@@ -1346,6 +1314,94 @@ fun TasaVeScreen(
                     val parsedVes = VeNumberFormat.parseFlexibleDouble(viewModel.vesAmount) ?: 0.0
                     val parsedForeign = VeNumberFormat.parseFlexibleDouble(viewModel.foreignAmount) ?: 0.0
 
+                    // Quick amount chips + Clipboard paste chip (when clipboard contains a valid amount)
+                    val detectedClipboard = remember(currentTab) {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                        com.julcer26.tasave.quick.QuickAmountParser.parse(clipText)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (detectedClipboard != null && detectedClipboard.amount > 0.0) {
+                            val clipSym = when {
+                                detectedClipboard.inputIsVes -> "Bs."
+                                detectedClipboard.suggestedRateKey == "EUR_BCV" -> "€"
+                                detectedClipboard.suggestedRateKey == "COP" -> "COP"
+                                else -> "$"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0x2610B981),
+                                border = BorderStroke(1.dp, Color(0x6610B981)),
+                                modifier = Modifier.clickable {
+                                    viewModel.selectRate(detectedClipboard.suggestedRateKey)
+                                    val amtStr = VeNumberFormat.toCanonicalFixed(detectedClipboard.amount, 2)
+                                    if (detectedClipboard.inputIsVes) {
+                                        if (!viewModel.isVesAsInput) viewModel.swapAmounts()
+                                        viewModel.updateVesAmount(amtStr)
+                                    } else {
+                                        if (viewModel.isVesAsInput) viewModel.swapAmounts()
+                                        viewModel.updateForeignAmount(amtStr)
+                                    }
+                                    AnalyticsTracker.logClipboardPasteUsed(
+                                        context,
+                                        "converter",
+                                        detectedClipboard.suggestedRateKey
+                                    )
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentPaste,
+                                        contentDescription = null,
+                                        tint = Color(0xFF34D399),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Pegar $clipSym ${VeNumberFormat.formatMoney(detectedClipboard.amount)}",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF34D399)
+                                    )
+                                }
+                            }
+                        }
+                        val quickAmounts = if (currentRateInfo?.key == "COP") {
+                            listOf("10000" to "10k", "20000" to "20k", "50000" to "50k", "100000" to "100k")
+                        } else {
+                            val sym = currentRateInfo?.symbol ?: "$"
+                            listOf("5" to "${sym}5", "10" to "${sym}10", "20" to "${sym}20", "50" to "${sym}50", "100" to "${sym}100")
+                        }
+                        quickAmounts.forEach { (rawAmt, chipLabel) ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isDark) Color(0x14FFFFFF) else Color(0x0D0F172A),
+                                border = BorderStroke(1.dp, if (isDark) Color(0x1FFFFFFF) else Color(0x1A0F172A)),
+                                modifier = Modifier.clickable {
+                                    if (viewModel.isVesAsInput) viewModel.swapAmounts()
+                                    viewModel.updateForeignAmount(rawAmt)
+                                }
+                            ) {
+                                Text(
+                                    text = chipLabel,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
                     // Actions: Guardar en Historial y Ver Historial
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1398,45 +1454,116 @@ fun TasaVeScreen(
                     val bcvEurRate = effectiveEurBcv?.rate ?: 0.0
                     val parallelUsdtRate = uiState.usdtParalelo?.rate ?: 0.0
 
-                    // Plain-Text Share Button (clean calculation only, no links)
-                    if (parsedVes > 0.0) {
-                        OutlinedButton(
-                            onClick = {
-                                val isCop = currentRateInfo?.key == "COP"
-                                val rateDecimals = if (currentRateInfo?.key == "USDT") 2 else 4
-                                val sym = currentRateInfo?.symbol ?: "$"
-                                val foreignStr = if (isCop) {
-                                    "${VeNumberFormat.formatCop(parsedForeign)} COP"
-                                } else {
-                                    "$sym ${VeNumberFormat.formatMoney(parsedForeign)}"
-                                }
-                                val vesStr = "Bs. ${VeNumberFormat.formatMoney(parsedVes)}"
-                                val shareRateDisplay = if (isCop) {
-                                    "1.000 COP = Bs. ${VeNumberFormat.formatMoney((currentRateInfo?.rate ?: 0.0) * 1000.0)}"
-                                } else {
-                                    "Bs. ${VeNumberFormat.formatRate(currentRateInfo?.rate ?: 0.0, rateDecimals)}"
-                                }
-                                val fromStr = if (viewModel.isVesAsInput) vesStr else foreignStr
-                                val toStr = if (viewModel.isVesAsInput) foreignStr else vesStr
-                                val rateName = currentRateInfo?.label ?: "Tasa"
-                                val plainShareBody = "$fromStr = $toStr\n$rateName: $shareRateDisplay"
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, plainShareBody)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Compartir cálculo"))
-                            },
+                    // Share Buttons: Text (with discreet viral link for Free) + Visual PNG Card
+                    if (parsedVes > 0.0 && uiState.hasRealCache) {
+                        val isCop = currentRateInfo?.key == "COP"
+                        val rateDecimals = if (currentRateInfo?.key == "USDT") 2 else 4
+                        val sym = currentRateInfo?.symbol ?: "$"
+                        val foreignStr = if (isCop) {
+                            "${VeNumberFormat.formatCop(parsedForeign)} COP"
+                        } else {
+                            "$sym ${VeNumberFormat.formatMoney(parsedForeign)}"
+                        }
+                        val vesStr = "Bs. ${VeNumberFormat.formatMoney(parsedVes)}"
+                        val shareRateDisplay = if (isCop) {
+                            "1.000 COP = Bs. ${VeNumberFormat.formatMoney((currentRateInfo?.rate ?: 0.0) * 1000.0)}"
+                        } else {
+                            "Bs. ${VeNumberFormat.formatRate(currentRateInfo?.rate ?: 0.0, rateDecimals)}"
+                        }
+                        val fromStr = if (viewModel.isVesAsInput) vesStr else foreignStr
+                        val toStr = if (viewModel.isVesAsInput) foreignStr else vesStr
+                        val rateName = currentRateInfo?.label ?: "Tasa"
+
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0x4D10B981)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = if (isDark) Color(0xFF34D399) else Color(0xFF047857)
-                            ),
-                            contentPadding = PaddingValues(vertical = 10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "Compartir cálculo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            OutlinedButton(
+                                onClick = {
+                                    val includeLink = !isUltraUser
+                                    val plainShareBody = buildString {
+                                        append("$fromStr = $toStr\n$rateName: $shareRateDisplay")
+                                        if (includeLink) {
+                                            append("\nCalculado con Tasa VE • tasave.net")
+                                        }
+                                    }
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, plainShareBody)
+                                    }
+                                    AnalyticsTracker.logConverterShared(
+                                        context,
+                                        currentRateInfo?.key ?: viewModel.selectedRateKey,
+                                        "text",
+                                        includeLink
+                                    )
+                                    context.startActivity(Intent.createChooser(sendIntent, "Compartir cálculo"))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, Color(0x4D10B981)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = if (isDark) Color(0xFF34D399) else Color(0xFF047857)
+                                ),
+                                contentPadding = PaddingValues(vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(text = "Texto", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    val eqList = buildList {
+                                        if (bcvUsdRate > 0.0 && currentRateInfo?.key != "USD_BCV") {
+                                            add("USD BCV" to "$ ${VeNumberFormat.formatMoney(parsedVes / bcvUsdRate)}")
+                                        }
+                                        if (bcvEurRate > 0.0 && currentRateInfo?.key != "EUR_BCV") {
+                                            add("EUR BCV" to "€ ${VeNumberFormat.formatMoney(parsedVes / bcvEurRate)}")
+                                        }
+                                        if (parallelUsdtRate > 0.0 && currentRateInfo?.key != "USDT") {
+                                            add("USDT Binance" to "₮ ${VeNumberFormat.formatMoney(parsedVes / parallelUsdtRate)}")
+                                        }
+                                    }
+                                    com.julcer26.tasave.share.ShareCardGenerator.shareCalculationCard(
+                                        context = context,
+                                        isDark = isDark,
+                                        inputLabel = if (viewModel.isVesAsInput) "BOLÍVARES" else rateName.uppercase(Locale.getDefault()),
+                                        inputDisplay = fromStr,
+                                        outputLabel = if (viewModel.isVesAsInput) rateName.uppercase(Locale.getDefault()) else "BOLÍVARES",
+                                        outputDisplay = toStr,
+                                        rateLabel = rateName,
+                                        rateDisplay = shareRateDisplay,
+                                        updatedAt = currentRateInfo?.dateUpdated,
+                                        modifierText = null,
+                                        adjustedTotalText = null,
+                                        equivalences = eqList,
+                                        isTomorrowBcv = viewModel.previewTomorrowBcv
+                                    )
+                                    AnalyticsTracker.logConverterShared(
+                                        context,
+                                        currentRateInfo?.key ?: viewModel.selectedRateKey,
+                                        "png",
+                                        true
+                                    )
+                                    interstitialAdManager.maybeShowAfterAction(
+                                        activity = activity,
+                                        isAdFree = isAdsDisabled,
+                                        appLaunchCount = viewModel.appLaunchCount
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, Color(0x4D3B82F6)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+                                ),
+                                contentPadding = PaddingValues(vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(text = "Tarjeta PNG", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
 
@@ -1719,6 +1846,48 @@ fun TasaVeScreen(
                 }
             }
 
+            // Dismissible contextual widget tip (starting on 2nd session if no widget pinned)
+            val hasPinnedWidget = remember(currentTab) {
+                com.julcer26.tasave.widget.TasaVeRatesWidgetProvider.hasAnyPinnedWidgets(context)
+            }
+            if (!widgetTipDismissed && viewModel.appLaunchCount >= 2 && !hasPinnedWidget) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isDark) Color(0x1410B981) else Color(0x1010B981))
+                        .border(1.dp, Color(0x3310B981), RoundedCornerShape(16.dp))
+                        .clickable { currentTab = AppTab.MARKET }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Widgets,
+                        contentDescription = null,
+                        tint = Color(0xFF34D399),
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "Tip: fija el widget gratis Tasas del Día en tu inicio desde Extras.",
+                        fontSize = 11.sp,
+                        color = textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { viewModel.dismissWidgetTip() },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Ocultar tip",
+                            tint = textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
         }
                 }
@@ -1749,15 +1918,18 @@ fun TasaVeScreen(
             isDark = isDark,
             isUltraUser = isUltraUser,
             isAdFreePassActive = isAdFreePassActive,
+            canClaimAdFreePassToday = canClaimAdFreePassToday,
             isRewardedAdLoading = isRewardedAdLoading,
+            analyticsEnabled = analyticsEnabled,
             debugTier = debugTier,
             ultraMonthlyPrice = ultraMonthlyPrice,
             onDismiss = { showSettings = false },
             onToggleTheme = { viewModel.toggleTheme() },
+            onToggleAnalytics = { viewModel.setAnalyticsEnabled(it) },
             onSelectDebugTier = { tier -> viewModel.setDebugTier(tier) },
             onOpenPlans = {
                 showSettings = false
-                showPlansDialog = true
+                openPaywall("settings")
             },
             onWatchAdFreePass = triggerWatchAdFreePass,
             onRestorePurchases = {
@@ -1791,18 +1963,21 @@ fun TasaVeScreen(
             isRewardedAdLoading = isRewardedAdLoading,
             ultraMonthlyPrice = ultraMonthlyPrice,
             ultraYearlyPrice = ultraYearlyPrice,
+            triggerSource = paywallTriggerSource,
+            hasYearlyFreeTrial = hasYearlyFreeTrial,
+            yearlyTrialLabel = yearlyTrialLabel,
             onPurchaseUltraMonthly = {
-                AnalyticsTracker.logUltraPurchaseClicked(context, "monthly")
+                AnalyticsTracker.logUltraPurchaseClicked(context, "monthly", paywallTriggerSource)
                 if (activity != null) {
-                    viewModel.purchaseUltra(activity, yearly = false)
+                    viewModel.purchaseUltra(activity, yearly = false, triggerSource = paywallTriggerSource)
                 } else {
                     Toast.makeText(context, "Servicio de Google Play no disponible en este momento.", Toast.LENGTH_SHORT).show()
                 }
             },
             onPurchaseUltraYearly = {
-                AnalyticsTracker.logUltraPurchaseClicked(context, "yearly")
+                AnalyticsTracker.logUltraPurchaseClicked(context, "yearly", paywallTriggerSource)
                 if (activity != null) {
-                    viewModel.purchaseUltra(activity, yearly = true)
+                    viewModel.purchaseUltra(activity, yearly = true, triggerSource = paywallTriggerSource)
                 } else {
                     Toast.makeText(context, "Servicio de Google Play no disponible en este momento.", Toast.LENGTH_SHORT).show()
                 }
@@ -1816,6 +1991,7 @@ fun TasaVeScreen(
     }
 
     if (showScanner) {
+        val useBurstMode = scannerForCart && isUltraUser
         PriceScannerDialog(
             isUltraUser = isUltraUser,
             remainingFreeScans = remainingFreeScans,
@@ -1824,6 +2000,9 @@ fun TasaVeScreen(
             usdBcv = viewModel.getEffectiveUsdBcv(),
             eurBcv = viewModel.getEffectiveEurBcv(),
             usdtParalelo = uiState.usdtParalelo,
+            burstMode = useBurstMode,
+            burstAddedCount = burstScanCount,
+            canClaimRewardedBonus = canClaimRewardedScanBonus,
             isRewardedAdLoading = isRewardedAdLoading,
             onWatchRewardedAd = {
                 rewardedAdManager.showOrLoad(
@@ -1844,29 +2023,47 @@ fun TasaVeScreen(
             onSelectRate = { key -> viewModel.selectRate(key) },
             onApplyPrice = { amount, isVes, rateKey ->
                 if (scannerForCart) {
-                    val added = viewModel.addCartItem("Producto escaneado", amount, isVes, rateKey, fromScanner = true)
+                    val added = viewModel.addCartItem("Producto #${cartItems.size + 1}", amount, isVes, rateKey, fromScanner = true)
                     if (added) {
                         scannedDuringDialog = true
-                        Toast.makeText(context, "Producto agregado al carrito", Toast.LENGTH_SHORT).show()
+                        burstScanCount += 1
+                        AnalyticsTracker.logScannerPriceApplied(
+                            context,
+                            source = "cart",
+                            mode = if (useBurstMode) "burst" else "single",
+                            remainingFreeScans = viewModel.remainingFreeScans.value
+                        )
+                        Toast.makeText(
+                            context,
+                            if (useBurstMode) "Agregado (#$burstScanCount) • Sigue escaneando" else "Producto agregado al carrito",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } else {
                         scannedDuringDialog = false
                         showScanner = false
                         Toast.makeText(context, "Límite de 5 productos gratis en el carrito", Toast.LENGTH_SHORT).show()
-                        showPlansDialog = true
+                        openPaywall("cart_limit")
                     }
                 } else {
                     scannedDuringDialog = true
                     viewModel.applyScannedPrice(amount, isVes, rateKey)
+                    AnalyticsTracker.logScannerPriceApplied(
+                        context,
+                        source = "topbar",
+                        mode = "single",
+                        remainingFreeScans = viewModel.remainingFreeScans.value
+                    )
                     Toast.makeText(context, "Precio escaneado aplicado", Toast.LENGTH_SHORT).show()
                 }
             },
             onUpgradeUltra = {
                 scannedDuringDialog = false
                 showScanner = false
-                showPlansDialog = true
+                openPaywall("scanner_limit")
             },
             onDismiss = {
                 showScanner = false
+                burstScanCount = 0
                 if (scannedDuringDialog) {
                     scannedDuringDialog = false
                     interstitialAdManager.maybeShowAfterAction(
@@ -2193,11 +2390,14 @@ fun SleekSettingsDialog(
     isDark: Boolean,
     isUltraUser: Boolean,
     isAdFreePassActive: Boolean = false,
+    canClaimAdFreePassToday: Boolean = true,
     isRewardedAdLoading: Boolean = false,
+    analyticsEnabled: Boolean = true,
     debugTier: UserTier,
     ultraMonthlyPrice: String,
     onDismiss: () -> Unit,
     onToggleTheme: () -> Unit,
+    onToggleAnalytics: (Boolean) -> Unit = {},
     onSelectDebugTier: (UserTier) -> Unit,
     onOpenPlans: () -> Unit,
     onWatchAdFreePass: (() -> Unit)? = null,
@@ -2282,7 +2482,7 @@ fun SleekSettingsDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "MODO PRUEBA v1.2 (SIMULAR PLAN)",
+                                text = "MODO PRUEBA v${BuildConfig.VERSION_NAME} (SIMULAR PLAN)",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
@@ -2406,13 +2606,13 @@ fun SleekSettingsDialog(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = "Pase 12h sin anuncios activo",
+                                        text = "Pase 4h sin anuncios activo",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFF34D399)
                                     )
                                 }
-                            } else {
+                            } else if (canClaimAdFreePassToday) {
                                 OutlinedButton(
                                     onClick = onWatchAdFreePass,
                                     enabled = !isRewardedAdLoading,
@@ -2442,7 +2642,7 @@ fun SleekSettingsDialog(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "12h sin anuncios (Ver 1 video)",
+                                            text = "4h sin anuncios (Ver 1 video • 1/día)",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF34D399)
@@ -2659,6 +2859,62 @@ fun SleekSettingsDialog(
                     )
 
                     LegalMenuRow(
+                        icon = Icons.Default.CardGiftcard,
+                        title = "Canjear código promocional",
+                        subtitle = "Activa códigos de Google Play",
+                        isDark = isDark,
+                        accentColor = Color(0xFF10B981),
+                        onClick = {
+                            AnalyticsTracker.logPromoRedeemClicked(context, "settings")
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/redeem"))
+                                )
+                            }.onFailure {
+                                Toast.makeText(context, "Abre Google Play → Pagos y suscripciones → Canjear código", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDark) Color(0x0DFFFFFF) else Color(0x0A0F172A))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Analytics,
+                            contentDescription = null,
+                            tint = Color(0xFF10B981),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Estadísticas anónimas",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textPrimary
+                            )
+                            Text(
+                                text = "Nunca envía montos ni datos bancarios",
+                                fontSize = 10.sp,
+                                color = textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = analyticsEnabled,
+                            onCheckedChange = onToggleAnalytics,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF10B981),
+                                checkedTrackColor = Color(0x4D10B981)
+                            )
+                        )
+                    }
+
+                    LegalMenuRow(
                         icon = Icons.Default.PrivacyTip,
                         title = "Privacidad y Protección de Datos",
                         subtitle = null,
@@ -2723,7 +2979,7 @@ fun SleekSettingsDialog(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = "Tasa VE • Versión 1.2.0",
+                        text = "Tasa VE • Versión ${BuildConfig.VERSION_NAME}",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = textPrimary
@@ -3238,7 +3494,7 @@ private fun LegalCenterDialog(
                             color = textPrimary
                         )
                         Text(
-                            text = "Actualizado: 26 nov 2026 • Política y Términos",
+                            text = "Actualizado: 27 nov 2026 • Política y Términos",
                             fontSize = 10.5.sp,
                             color = Color(0xFF10B981),
                             fontWeight = FontWeight.SemiBold

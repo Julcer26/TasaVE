@@ -79,11 +79,19 @@ class BillingManager(
     private val _ultraYearlyPrice = MutableStateFlow("$7.99 / año")
     val ultraYearlyPrice: StateFlow<String> = _ultraYearlyPrice.asStateFlow()
 
+    private val _hasYearlyFreeTrial = MutableStateFlow(false)
+    val hasYearlyFreeTrial: StateFlow<Boolean> = _hasYearlyFreeTrial.asStateFlow()
+
+    private val _yearlyTrialLabel = MutableStateFlow<String?>(null)
+    val yearlyTrialLabel: StateFlow<String?> = _yearlyTrialLabel.asStateFlow()
+
     private val _purchaseStatusMessage = MutableStateFlow<String?>(null)
     val purchaseStatusMessage: StateFlow<String?> = _purchaseStatusMessage.asStateFlow()
 
     private var ultraMonthlyDetails: ProductDetails? = null
     private var ultraYearlyDetails: ProductDetails? = null
+    private var lastTriggerSource: String = "manual"
+    private var lastAttemptedProductId: String = PRODUCT_ID_ULTRA_YEARLY
 
     private val billingClient: BillingClient = BillingClient.newBuilder(context)
         .setListener(this)
@@ -131,6 +139,27 @@ class BillingManager(
         Log.w(TAG, "Billing service disconnected. Will attempt reconnection on next action.")
     }
 
+    private fun selectBestOffer(details: ProductDetails?): ProductDetails.SubscriptionOfferDetails? {
+        val offers = details?.subscriptionOfferDetails ?: return null
+        // Prefer an offer containing a free-trial phase (priceAmountMicros == 0L)
+        return offers.firstOrNull { offer ->
+            offer.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L }
+        } ?: offers.firstOrNull()
+    }
+
+    private fun extractTrialLabel(offer: ProductDetails.SubscriptionOfferDetails?): String? {
+        val freePhase = offer?.pricingPhases?.pricingPhaseList?.firstOrNull { it.priceAmountMicros == 0L }
+            ?: return null
+        val period = freePhase.billingPeriod
+        return when {
+            period.equals("P7D", ignoreCase = true) || period.equals("P1W", ignoreCase = true) -> "7 días gratis"
+            period.equals("P3D", ignoreCase = true) -> "3 días gratis"
+            period.equals("P14D", ignoreCase = true) || period.equals("P2W", ignoreCase = true) -> "14 días gratis"
+            period.equals("P1M", ignoreCase = true) -> "1 mes gratis"
+            else -> "Prueba gratis"
+        }
+    }
+
     private fun queryProductDetails() {
         val subsParams = QueryProductDetailsParams.newBuilder()
             .setProductList(
@@ -150,8 +179,8 @@ class BillingManager(
         billingClient.queryProductDetailsAsync(subsParams) { billingResult, result ->
             if (billingResult.responseCode == BillingResponseCode.OK) {
                 result.productDetailsList.forEach { details ->
-                    val offerPrice = details.subscriptionOfferDetails
-                        ?.firstOrNull()
+                    val bestOffer = selectBestOffer(details)
+                    val offerPrice = bestOffer
                         ?.pricingPhases
                         ?.pricingPhaseList
                         ?.lastOrNull()
@@ -164,6 +193,9 @@ class BillingManager(
                         PRODUCT_ID_ULTRA_YEARLY -> {
                             ultraYearlyDetails = details
                             if (offerPrice != null) _ultraYearlyPrice.value = "$offerPrice / año"
+                            val trial = extractTrialLabel(bestOffer)
+                            _hasYearlyFreeTrial.value = trial != null
+                            _yearlyTrialLabel.value = trial
                         }
                     }
                 }
@@ -171,11 +203,23 @@ class BillingManager(
         }
     }
 
-    fun launchUltraSubscription(activity: Activity, yearly: Boolean = false) {
+    fun launchUltraSubscription(
+        activity: Activity,
+        yearly: Boolean = false,
+        triggerSource: String = "manual"
+    ) {
+        lastTriggerSource = triggerSource
+        lastAttemptedProductId = if (yearly) PRODUCT_ID_ULTRA_YEARLY else PRODUCT_ID_ULTRA_MONTHLY
         val details = if (yearly) ultraYearlyDetails else ultraMonthlyDetails
-        val offerToken = details?.subscriptionOfferDetails?.firstOrNull()?.offerToken
+        val offerToken = selectBestOffer(details)?.offerToken
         if (details == null || offerToken == null) {
             if (!billingClient.isReady) startBillingConnection()
+            com.julcer26.tasave.analytics.AnalyticsTracker.logUltraPurchaseFailed(
+                context = context,
+                productId = lastAttemptedProductId,
+                responseCode = BillingResponseCode.SERVICE_UNAVAILABLE,
+                triggerSource = triggerSource
+            )
             _purchaseStatusMessage.value = if (BuildConfig.DEBUG) {
                 "En prueba puedes alternar Gratis / Ultra desde Configuración."
             } else {
@@ -183,6 +227,12 @@ class BillingManager(
             }
             return
         }
+
+        com.julcer26.tasave.analytics.AnalyticsTracker.logUltraPurchaseStarted(
+            context = context,
+            productId = details.productId,
+            triggerSource = triggerSource
+        )
 
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(
@@ -197,6 +247,12 @@ class BillingManager(
 
         val responseCode = billingClient.launchBillingFlow(activity, params).responseCode
         if (responseCode != BillingResponseCode.OK) {
+            com.julcer26.tasave.analytics.AnalyticsTracker.logUltraPurchaseFailed(
+                context = context,
+                productId = details.productId,
+                responseCode = responseCode,
+                triggerSource = triggerSource
+            )
             _purchaseStatusMessage.value = "No se pudo iniciar la suscripción. Código: $responseCode"
         }
     }
@@ -207,6 +263,12 @@ class BillingManager(
                 purchases?.forEach { handlePurchase(it) }
             }
             BillingResponseCode.USER_CANCELED -> {
+                com.julcer26.tasave.analytics.AnalyticsTracker.logUltraPurchaseFailed(
+                    context = context,
+                    productId = lastAttemptedProductId,
+                    responseCode = BillingResponseCode.USER_CANCELED,
+                    triggerSource = lastTriggerSource
+                )
                 _purchaseStatusMessage.value = "Compra cancelada."
             }
             BillingResponseCode.ITEM_ALREADY_OWNED -> {
@@ -214,6 +276,12 @@ class BillingManager(
                 _purchaseStatusMessage.value = "¡Ya tienes Tasa VE Ultra activo en tu cuenta!"
             }
             else -> {
+                com.julcer26.tasave.analytics.AnalyticsTracker.logUltraPurchaseFailed(
+                    context = context,
+                    productId = lastAttemptedProductId,
+                    responseCode = billingResult.responseCode,
+                    triggerSource = lastTriggerSource
+                )
                 _purchaseStatusMessage.value = "Error al procesar compra: ${billingResult.debugMessage}"
             }
         }
@@ -224,7 +292,14 @@ class BillingManager(
             val isUltra = purchase.products.contains(PRODUCT_ID_ULTRA_MONTHLY) ||
                 purchase.products.contains(PRODUCT_ID_ULTRA_YEARLY)
 
-            if (isUltra) setStoredUltra(true)
+            if (isUltra) {
+                setStoredUltra(true)
+                com.julcer26.tasave.analytics.AnalyticsTracker.logUltraPurchaseCompleted(
+                    context = context,
+                    productId = purchase.products.firstOrNull() ?: lastAttemptedProductId,
+                    triggerSource = lastTriggerSource
+                )
+            }
 
             if (isUltra && !purchase.isAcknowledged) {
                 val ackParams = AcknowledgePurchaseParams.newBuilder()

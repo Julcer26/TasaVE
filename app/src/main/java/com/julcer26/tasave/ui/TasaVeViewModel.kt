@@ -36,6 +36,8 @@ data class TasaVeUiState(
     val copRate: RateInfo? = null,
     val isFromCache: Boolean = false,
     val isOfflineError: Boolean = false,
+    val isPartialOffline: Boolean = false,
+    val hasRealCache: Boolean = true,
     val errorMessage: String? = null
 )
 
@@ -58,6 +60,8 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
     val debugTier: StateFlow<UserTier> = billingManager.debugTier
     val ultraMonthlyPrice: StateFlow<String> = billingManager.ultraMonthlyPrice
     val ultraYearlyPrice: StateFlow<String> = billingManager.ultraYearlyPrice
+    val hasYearlyFreeTrial: StateFlow<Boolean> = billingManager.hasYearlyFreeTrial
+    val yearlyTrialLabel: StateFlow<String?> = billingManager.yearlyTrialLabel
     val purchaseStatusMessage: StateFlow<String?> = billingManager.purchaseStatusMessage
 
     private val _uiState = MutableStateFlow(TasaVeUiState())
@@ -69,16 +73,28 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
     private val _remainingFreeScans = MutableStateFlow(localStorageHelper.getRemainingFreeScans())
     val remainingFreeScans: StateFlow<Int> = _remainingFreeScans.asStateFlow()
 
+    private val _canClaimRewardedScanBonus = MutableStateFlow(localStorageHelper.canClaimRewardedScanBonusToday())
+    val canClaimRewardedScanBonus: StateFlow<Boolean> = _canClaimRewardedScanBonus.asStateFlow()
+
+    private val _canClaimAdFreePassToday = MutableStateFlow(localStorageHelper.canClaimAdFreePassToday())
+    val canClaimAdFreePassToday: StateFlow<Boolean> = _canClaimAdFreePassToday.asStateFlow()
+
     val appLaunchCount: Int = localStorageHelper.incrementAndGetAppLaunchCount()
 
     private val _adFreePassUntilMs = MutableStateFlow(localStorageHelper.getAdFreePassUntilMs())
     val adFreePassUntilMs: StateFlow<Long> = _adFreePassUntilMs.asStateFlow()
 
-    fun grantAdFreePass12Hours(): Long {
-        val until = localStorageHelper.grantAdFreePassHours(12)
+    private var hasLoggedFirstConversion = false
+    private var hasLoadedRemoteHistory = false
+
+    fun grantAdFreePassHours(hours: Int = 4): Long {
+        val until = localStorageHelper.grantAdFreePassHours(hours)
         _adFreePassUntilMs.value = until
+        _canClaimAdFreePassToday.value = localStorageHelper.canClaimAdFreePassToday()
         return until
     }
+
+    fun grantAdFreePass12Hours(): Long = grantAdFreePassHours(4)
 
     // Shopping Cart State
     private val _cartItems = MutableStateFlow(localStorageHelper.getCartItems())
@@ -125,6 +141,27 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
     private val _persistentNotifEnabled = MutableStateFlow(localStorageHelper.isPersistentRateNotifEnabled())
     val persistentNotifEnabled: StateFlow<Boolean> = _persistentNotifEnabled.asStateFlow()
 
+    // BCV Tomorrow Published Alert (Ultra opt-in)
+    private val _bcvTomorrowAlertEnabled = MutableStateFlow(localStorageHelper.isBcvTomorrowAlertEnabled())
+    val bcvTomorrowAlertEnabled: StateFlow<Boolean> = _bcvTomorrowAlertEnabled.asStateFlow()
+
+    // Dismissible contextual tips
+    private val _whatsappTipDismissed = MutableStateFlow(localStorageHelper.isWhatsappTipDismissed())
+    val whatsappTipDismissed: StateFlow<Boolean> = _whatsappTipDismissed.asStateFlow()
+
+    private val _widgetTipDismissed = MutableStateFlow(localStorageHelper.isWidgetTipDismissed())
+    val widgetTipDismissed: StateFlow<Boolean> = _widgetTipDismissed.asStateFlow()
+
+    fun dismissWhatsappTip() {
+        _whatsappTipDismissed.value = true
+        localStorageHelper.dismissWhatsappTip()
+    }
+
+    fun dismissWidgetTip() {
+        _widgetTipDismissed.value = true
+        localStorageHelper.dismissWidgetTip()
+    }
+
     fun setAnalyticsEnabled(enabled: Boolean) {
         _analyticsEnabled.value = enabled
         AnalyticsTracker.setCollectionEnabled(getApplication(), enabled)
@@ -135,10 +172,22 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         _persistentNotifEnabled.value = enabled
         localStorageHelper.setPersistentRateNotifEnabled(enabled)
         PersistentRateNotificationManager.sync(getApplication())
-        RateSyncWorker.scheduleOrCancel(getApplication(), enabled)
+        RateSyncWorker.syncSchedule(getApplication())
         AnalyticsTracker.logAction(
             getApplication(),
             if (enabled) "persistent_notif_enabled" else "persistent_notif_disabled"
+        )
+        return true
+    }
+
+    fun setBcvTomorrowAlertEnabled(enabled: Boolean): Boolean {
+        if (enabled && !isUltraUser.value) return false
+        _bcvTomorrowAlertEnabled.value = enabled
+        localStorageHelper.setBcvTomorrowAlertEnabled(enabled)
+        RateSyncWorker.syncSchedule(getApplication())
+        AnalyticsTracker.logAction(
+            getApplication(),
+            if (enabled) "bcv_tomorrow_alert_enabled" else "bcv_tomorrow_alert_disabled"
         )
         return true
     }
@@ -160,9 +209,11 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         private set
 
     init {
+        AnalyticsTracker.applySavedPreference(application)
         _themeMode.value = repository.getLocalTheme()
 
         val cached = repository.getCachedRatesBundle()
+        val hasRealCache = localStorageHelper.hasCachedData()
         val cachedCopRate = RateInfo(
             key = "COP",
             label = "Peso Colombiano",
@@ -181,13 +232,13 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
             nextBcvDateIso = cached.nextBcvDateIso,
             copPerUsd = cached.copPerUsd,
             copRate = cachedCopRate,
-            isFromCache = true
+            isFromCache = true,
+            hasRealCache = hasRealCache
         )
         recalculateVES()
         PersistentRateNotificationManager.sync(application)
-        RateSyncWorker.scheduleOrCancel(application, _persistentNotifEnabled.value)
+        RateSyncWorker.syncSchedule(application)
         fetchRates()
-        fetchHistoricalRates()
     }
 
     val historyState: StateFlow<List<ConversionHistory>> = repository.history
@@ -207,8 +258,8 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         billingManager.setDebugTier(tier)
     }
 
-    fun purchaseUltra(activity: Activity, yearly: Boolean = false) {
-        billingManager.launchUltraSubscription(activity, yearly)
+    fun purchaseUltra(activity: Activity, yearly: Boolean = false, triggerSource: String = "manual") {
+        billingManager.launchUltraSubscription(activity, yearly, triggerSource)
     }
 
     fun restorePurchases() {
@@ -238,16 +289,39 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
                         copPerUsd = result.copPerUsd,
                         copRate = result.copRate,
                         isFromCache = result.isFromCache,
-                        isOfflineError = result.isOfflineError
+                        isOfflineError = result.isOfflineError,
+                        isPartialOffline = result.isPartialOffline,
+                        hasRealCache = result.hasRealCache
                     )
                     recalculateVES()
                     TasaVeRatesWidgetProvider.updateAllWidgets(getApplication())
-                    fetchHistoricalRates(forceRefresh = forceRefresh)
+                    PersistentRateNotificationManager.sync(getApplication())
+                    if (!result.isOfflineError) {
+                        PersistentRateNotificationManager.showBcvTomorrowAlertIfNew(getApplication())
+                    }
+                    val status = when {
+                        result.isOfflineError && !result.hasRealCache -> "offline_fallback"
+                        result.isOfflineError -> "offline_cache"
+                        result.isPartialOffline -> "partial_ok"
+                        else -> "full_ok"
+                    }
+                    AnalyticsTracker.logRatesFetchResult(
+                        getApplication(),
+                        status = status,
+                        failedEndpoints = result.failedEndpoints.joinToString(",")
+                    )
                 }
                 is TasaVeRatesResult.Error -> {
                     _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
                 }
             }
+        }
+    }
+
+    fun ensureHistoricalRatesLoaded() {
+        if (!hasLoadedRemoteHistory) {
+            hasLoadedRemoteHistory = true
+            fetchHistoricalRates(forceRefresh = false)
         }
     }
 
@@ -322,6 +396,10 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             ""
         }
+        if (value > 0.0 && rate > 0.0 && !hasLoggedFirstConversion) {
+            hasLoggedFirstConversion = true
+            AnalyticsTracker.logFirstConversion(getApplication(), selectedRateKey, false, previewTomorrowBcv)
+        }
     }
 
     fun updateVesAmount(input: String) {
@@ -343,6 +421,10 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
             VeNumberFormat.toCanonicalFixed(value / rate, decimals = 2)
         } else {
             ""
+        }
+        if (value > 0.0 && rate > 0.0 && !hasLoggedFirstConversion) {
+            hasLoggedFirstConversion = true
+            AnalyticsTracker.logFirstConversion(getApplication(), selectedRateKey, true, previewTomorrowBcv)
         }
     }
 
@@ -370,12 +452,34 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshRemainingFreeScans() {
         _remainingFreeScans.value = localStorageHelper.getRemainingFreeScans()
+        _canClaimRewardedScanBonus.value = localStorageHelper.canClaimRewardedScanBonusToday()
     }
 
     fun grantRewardedScans(extra: Int = UltraMath.REWARDED_SCAN_BONUS): Int {
         val nextRemaining = localStorageHelper.grantRewardedScanBonus(extra)
         _remainingFreeScans.value = nextRemaining
+        _canClaimRewardedScanBonus.value = localStorageHelper.canClaimRewardedScanBonusToday()
+        AnalyticsTracker.logRewardedAdCompleted(getApplication(), "extra_scans")
         return nextRemaining
+    }
+
+    fun getCartTotalUsd(): Double {
+        val items = _cartItems.value
+        if (items.isEmpty()) return 0.0
+        val isUltra = isUltraUser.value
+        val iva = isUltra && _cartIvaEnabled.value
+        val igtf = isUltra && _cartIgtfEnabled.value
+        val usdBcv = getEffectiveUsdBcv()?.rate ?: 1.0
+        val eurBcv = getEffectiveEurBcv()?.rate ?: 1.0
+        val usdt = _uiState.value.usdtParalelo?.rate ?: 1.0
+        return UltraMath.calculateCartSummary(
+            items = items,
+            applyIva = iva,
+            applyIgtf = igtf,
+            usdRate = usdBcv,
+            eurRate = eurBcv,
+            usdtRate = usdt
+        ).totalUsd
     }
 
     fun applyScannedPrice(amount: Double, isVes: Boolean, targetRateKey: String? = null) {
@@ -439,6 +543,12 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         if (fromScanner && !isUltraUser.value) {
             _remainingFreeScans.value = localStorageHelper.recordFreeScanUsed()
         }
+        AnalyticsTracker.logCartItemAdded(
+            context = getApplication(),
+            method = if (fromScanner) "scanner" else "manual",
+            cartSize = nextList.size,
+            isUltra = isUltraUser.value
+        )
         return true
     }
 
@@ -528,6 +638,11 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         _paymentProfiles.value = current
         localStorageHelper.savePaymentProfiles(current)
         selectPaymentProfile(finalProfile.id)
+        AnalyticsTracker.logProfileSaved(
+            context = getApplication(),
+            profileType = finalProfile.type.name,
+            totalProfiles = current.size
+        )
         return true
     }
 

@@ -30,6 +30,15 @@ object AnalyticsTracker {
         }
     }
 
+    fun applySavedPreference(context: Context) {
+        val enabled = LocalStorageHelper(context).isAnalyticsEnabled()
+        runCatching {
+            if (FirebaseApp.getApps(context).isNotEmpty()) {
+                FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(enabled)
+            }
+        }
+    }
+
     fun syncUserProperties(context: Context, isUltra: Boolean, isDark: Boolean) {
         val analytics = getAnalyticsIfReady(context) ?: return
         runCatching {
@@ -66,16 +75,200 @@ object AnalyticsTracker {
         logEvent(context, "tasave_scanner_opened", mapOf("source" to source))
     }
 
-    fun logPlansOpened(context: Context, isUltra: Boolean) {
+    fun logPlansOpened(context: Context, isUltra: Boolean, triggerSource: String = "manual") {
         logEvent(
             context,
-            "tasave_plans_opened",
-            mapOf("current_tier" to if (isUltra) "ultra" else "free")
+            "paywall_viewed",
+            mapOf(
+                "current_tier" to if (isUltra) "ultra" else "free",
+                "trigger_source" to triggerSource
+            )
         )
     }
 
-    fun logUltraPurchaseClicked(context: Context, billingPeriod: String) {
-        logEvent(context, "tasave_ultra_cta_clicked", mapOf("period" to billingPeriod))
+    fun logPaywallPlanSelected(context: Context, period: String, hasFreeTrial: Boolean) {
+        logEvent(
+            context,
+            "paywall_plan_selected",
+            mapOf(
+                "period" to period,
+                "has_free_trial" to if (hasFreeTrial) "true" else "false"
+            )
+        )
+    }
+
+    fun logUltraPurchaseClicked(context: Context, billingPeriod: String, triggerSource: String = "manual") {
+        logEvent(
+            context,
+            "tasave_ultra_cta_clicked",
+            mapOf("period" to billingPeriod, "trigger_source" to triggerSource)
+        )
+    }
+
+    fun logUltraPurchaseStarted(context: Context, productId: String, triggerSource: String) {
+        logEvent(
+            context,
+            "ultra_purchase_started",
+            mapOf("product_id" to productId, "trigger_source" to triggerSource)
+        )
+    }
+
+    fun logUltraPurchaseCompleted(context: Context, productId: String, triggerSource: String) {
+        logEvent(
+            context,
+            "ultra_purchase_completed",
+            mapOf("product_id" to productId, "trigger_source" to triggerSource)
+        )
+    }
+
+    fun logUltraPurchaseFailed(context: Context, productId: String, responseCode: Int, triggerSource: String) {
+        logEvent(
+            context,
+            "ultra_purchase_failed",
+            mapOf(
+                "product_id" to productId,
+                "billing_response_code" to responseCode.toString(),
+                "trigger_source" to triggerSource
+            )
+        )
+    }
+
+    fun logPromoRedeemClicked(context: Context, surface: String) {
+        logEvent(context, "promo_redeem_clicked", mapOf("surface" to surface))
+    }
+
+    fun logFirstConversion(context: Context, rateKey: String, isVesInput: Boolean, isTomorrowBcv: Boolean) {
+        logEvent(
+            context,
+            "app_first_conversion",
+            mapOf(
+                "rate_key" to rateKey,
+                "direction" to if (isVesInput) "ves_to_fx" else "fx_to_ves",
+                "is_tomorrow_bcv" to if (isTomorrowBcv) "true" else "false"
+            )
+        )
+    }
+
+    fun logConverterCopied(context: Context, rateKey: String, isVesInput: Boolean) {
+        logEvent(
+            context,
+            "converter_result_copied",
+            mapOf(
+                "rate_key" to rateKey,
+                "direction" to if (isVesInput) "ves_to_fx" else "fx_to_ves"
+            )
+        )
+    }
+
+    fun logConverterShared(context: Context, rateKey: String, format: String, withLink: Boolean) {
+        logEvent(
+            context,
+            "converter_shared",
+            mapOf(
+                "rate_key" to rateKey,
+                "format" to format,
+                "with_link" to if (withLink) "true" else "false"
+            )
+        )
+    }
+
+    fun logClipboardPasteUsed(context: Context, surface: String, detectedRateKey: String) {
+        logEvent(
+            context,
+            "clipboard_paste_used",
+            mapOf("surface" to surface, "detected_rate_key" to detectedRateKey)
+        )
+    }
+
+    fun logScannerPriceApplied(context: Context, source: String, mode: String, remainingFreeScans: Int) {
+        logEvent(
+            context,
+            "scanner_price_applied",
+            mapOf(
+                "source" to source,
+                "mode" to mode,
+                "remaining_free_scans" to remainingFreeScans.toString()
+            )
+        )
+    }
+
+    fun logCartItemAdded(context: Context, method: String, cartSize: Int, isUltra: Boolean) {
+        logEvent(
+            context,
+            "cart_item_added",
+            mapOf(
+                "method" to method,
+                "cart_size" to cartSize.toString(),
+                "is_ultra" to if (isUltra) "true" else "false"
+            )
+        )
+    }
+
+    fun logCartShared(
+        context: Context,
+        format: String,
+        itemsCount: Int,
+        hasIva: Boolean,
+        hasIgtf: Boolean,
+        hasProfile: Boolean
+    ) {
+        logEvent(
+            context,
+            "cart_shared",
+            mapOf(
+                "format" to format,
+                "items_count" to itemsCount.toString(),
+                "has_iva" to if (hasIva) "true" else "false",
+                "has_igtf" to if (hasIgtf) "true" else "false",
+                "has_profile" to if (hasProfile) "true" else "false"
+            )
+        )
+    }
+
+    fun logProfileSaved(context: Context, profileType: String, totalProfiles: Int) {
+        logEvent(
+            context,
+            "profile_saved",
+            mapOf("profile_type" to profileType, "total_profiles" to totalProfiles.toString())
+        )
+    }
+
+    fun logProfileCopiedQuick(context: Context, surface: String, profileType: String) {
+        logEvent(
+            context,
+            "profile_copied_quick",
+            mapOf("surface" to surface, "profile_type" to profileType)
+        )
+    }
+
+    fun logWidgetPinned(context: Context, widgetType: String) {
+        logEvent(context, "widget_pinned", mapOf("widget_type" to widgetType))
+    }
+
+    fun logWidgetBackgroundSync(context: Context, result: String) {
+        logEvent(
+            context,
+            "widget_background_sync",
+            mapOf("result" to result, "trigger" to "worker")
+        )
+    }
+
+    fun logBcvTomorrowAlertSent(context: Context) {
+        logEvent(context, "bcv_tomorrow_alert_sent")
+    }
+
+    fun logRewardedAdCompleted(context: Context, rewardType: String) {
+        logEvent(context, "rewarded_ad_completed", mapOf("reward_type" to rewardType))
+    }
+
+    fun logInterstitialShown(context: Context, placement: String) {
+        logEvent(context, "interstitial_shown", mapOf("placement" to placement))
+    }
+
+    fun logRatesFetchResult(context: Context, status: String, failedEndpoints: String = "") {
+        val params = mutableMapOf("status" to status)
+        if (failedEndpoints.isNotBlank()) params["failed_endpoints"] = failedEndpoints
+        logEvent(context, "rates_fetch_result", params)
     }
 
     fun logShareCard(context: Context, cardType: String, hasCustomBrand: Boolean) {
@@ -98,6 +291,7 @@ object AnalyticsTracker {
         eventName: String,
         params: Map<String, String> = emptyMap()
     ) {
+        if (!LocalStorageHelper(context).isAnalyticsEnabled()) return
         val analytics = getAnalyticsIfReady(context) ?: return
         runCatching {
             val bundle = Bundle().apply {

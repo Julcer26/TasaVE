@@ -13,7 +13,7 @@ import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 
 object InterstitialPolicy {
     const val MIN_LAUNCHES_BEFORE_ADS = 3
-    const val COOLDOWN_MS = 4 * 60 * 1000L // 4 minutes minimum between interstitials
+    const val COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes minimum between interstitials
     const val MAX_PER_SESSION = 3
 
     fun shouldShow(

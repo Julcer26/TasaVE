@@ -94,6 +94,8 @@ fun CartTab(
     isAdFreePassActive: Boolean = false,
     ultraPrice: String,
     uiState: TasaVeUiState,
+    effectiveUsdBcv: RateInfo? = uiState.usdBcv,
+    effectiveEurBcv: RateInfo? = uiState.eurBcv,
     cartItems: List<CartItem>,
     applyIva: Boolean,
     applyIgtf: Boolean,
@@ -109,7 +111,8 @@ fun CartTab(
     onClearCart: () -> Unit,
     onToggleIva: () -> Boolean,
     onToggleIgtf: () -> Boolean,
-    onOpenPlans: () -> Unit
+    onOpenPlans: () -> Unit,
+    onOpenPlansWithTrigger: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val textPrimary = if (isDark) Color.White else Color(0xFF0F172A)
@@ -117,8 +120,8 @@ fun CartTab(
     val cardBg = if (isDark) Color(0xFF141418) else Color.White
     val borderCol = if (isDark) Color(0x1F94A3B8) else Color(0x19475569)
 
-    val usdRate = uiState.usdBcv?.rate ?: 0.0
-    val eurRate = uiState.eurBcv?.rate ?: 0.0
+    val usdRate = effectiveUsdBcv?.rate ?: uiState.usdBcv?.rate ?: 0.0
+    val eurRate = effectiveEurBcv?.rate ?: uiState.eurBcv?.rate ?: 0.0
     val usdtRate = uiState.usdtParalelo?.rate ?: 0.0
 
     val effectiveApplyIva = isUltraUser && applyIva
@@ -959,10 +962,15 @@ fun MarketTab(
     snapshots: List<RateSnapshot>,
     isHistoryLoading: Boolean,
     persistentNotifEnabled: Boolean = false,
+    bcvTomorrowAlertEnabled: Boolean = false,
+    whatsappTipDismissed: Boolean = true,
     onTrackUtilTool: (String) -> Unit = {},
     onRefreshHistory: () -> Unit,
     onTogglePersistentNotif: (Boolean) -> Boolean = { false },
-    onOpenPlans: () -> Unit
+    onToggleBcvTomorrowAlert: (Boolean) -> Boolean = { false },
+    onDismissWhatsappTip: () -> Unit = {},
+    onOpenPlans: () -> Unit,
+    onOpenPlansWithTrigger: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val textPrimary = if (isDark) Color.White else Color(0xFF0F172A)
@@ -978,17 +986,28 @@ fun MarketTab(
     val spreadUsdtVsBcv = UltraMath.calculateSpreadPercent(usdtRate, usdRate)
 
     var selectedTool by remember { mutableStateOf<UtilTool?>(null) }
+    var pendingNotifAction by remember { mutableStateOf<String?>(null) }
 
     val persistentNotifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            if (onTogglePersistentNotif(true)) {
-                Toast.makeText(context, "Notificación flotante activada", Toast.LENGTH_SHORT).show()
+            when (pendingNotifAction) {
+                "bcv_alert" -> {
+                    if (onToggleBcvTomorrowAlert(true)) {
+                        Toast.makeText(context, "Alerta de nueva tasa BCV activada", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                else -> {
+                    if (onTogglePersistentNotif(true)) {
+                        Toast.makeText(context, "Notificación flotante activada", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         } else {
             Toast.makeText(context, "Permiso de notificaciones denegado", Toast.LENGTH_SHORT).show()
         }
+        pendingNotifAction = null
     }
 
     Column(
@@ -1830,11 +1849,12 @@ fun MarketTab(
                                     "La notificación flotante es exclusiva de Tasa VE Ultra.",
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                onOpenPlans()
+                                (onOpenPlansWithTrigger?.invoke("notif_lock") ?: onOpenPlans())
                             } else if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                                 PackageManager.PERMISSION_GRANTED
                             ) {
+                                pendingNotifAction = "persistent"
                                 persistentNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
                                 val ok = onTogglePersistentNotif(enable)
@@ -1852,6 +1872,140 @@ fun MarketTab(
                             checkedTrackColor = Color(0x4D10B981)
                         )
                     )
+                }
+
+                // Alerta local: Nueva tasa BCV mañana publicada (Ultra opt-in)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
+                        .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AmberUltra.copy(alpha = 0.14f))
+                            .border(1.dp, AmberUltra.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = null,
+                            tint = AmberUltra,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Aviso nueva tasa BCV",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x26F59E0B))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "ULTRA",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = AmberUltra
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Recibe una notificación puntual cuando salga la tasa BCV de mañana.",
+                            fontSize = 11.5.sp,
+                            color = textSecondary,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = isUltraUser && bcvTomorrowAlertEnabled,
+                        onCheckedChange = { enable ->
+                            if (!isUltraUser) {
+                                Toast.makeText(
+                                    context,
+                                    "El aviso de nueva tasa BCV es exclusivo de Tasa VE Ultra.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                (onOpenPlansWithTrigger?.invoke("bcv_alert_lock") ?: onOpenPlans())
+                            } else if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                pendingNotifAction = "bcv_alert"
+                                persistentNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                val ok = onToggleBcvTomorrowAlert(enable)
+                                if (ok) {
+                                    Toast.makeText(
+                                        context,
+                                        if (enable) "Aviso de nueva tasa BCV activado" else "Aviso de nueva tasa BCV desactivado",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AmberUltra,
+                            checkedTrackColor = Color(0x4DF59E0B)
+                        )
+                    )
+                }
+
+                // Tip contextual descartable: Compartir desde WhatsApp -> Tasa VE
+                if (!whatsappTipDismissed) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isDark) Color(0x1710B981) else Color(0x1210B981))
+                            .border(1.dp, Color(0x3810B981), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.TipsAndUpdates,
+                            contentDescription = null,
+                            tint = EmeraldLight,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Tip: selecciona cualquier precio en WhatsApp → Compartir → Tasa VE para convertir sin salir del chat.",
+                            fontSize = 11.sp,
+                            color = textPrimary,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onDismissWhatsappTip,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Ocultar tip",
+                                tint = textSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1916,6 +2070,7 @@ fun MarketTab(
                         OutlinedButton(
                             onClick = {
                                 TasaVeRatesWidgetProvider.updateAllWidgets(context)
+                                com.julcer26.tasave.analytics.AnalyticsTracker.logWidgetPinned(context, "free_rates")
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                     val manager = AppWidgetManager.getInstance(context)
                                     val provider = ComponentName(context, TasaVeRatesWidgetProvider::class.java)
@@ -2012,6 +2167,7 @@ fun MarketTab(
                             Button(
                                 onClick = {
                                     TasaVeRatesWidgetProvider.updateAllWidgets(context)
+                                    com.julcer26.tasave.analytics.AnalyticsTracker.logWidgetPinned(context, "ultra_calc")
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                         val manager = AppWidgetManager.getInstance(context)
                                         val provider = ComponentName(context, TasaVeUltraWidgetProvider::class.java)
@@ -2033,7 +2189,7 @@ fun MarketTab(
                             }
                         } else {
                             Button(
-                                onClick = onOpenPlans,
+                                onClick = { (onOpenPlansWithTrigger?.invoke("widget_lock") ?: onOpenPlans()) },
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = AmberUltra, contentColor = Color.Black),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -2061,6 +2217,7 @@ fun CheckoutTab(
     uiState: TasaVeUiState,
     effectiveUsdBcv: RateInfo? = uiState.usdBcv,
     effectiveEurBcv: RateInfo? = uiState.eurBcv,
+    cartTotalUsd: Double = 0.0,
     paymentProfiles: List<PaymentMethodProfile>,
     selectedProfileId: Long?,
     onSelectProfile: (Long?) -> Unit,
@@ -2071,7 +2228,8 @@ fun CheckoutTab(
     onSaveCustomBrandName: (String) -> Unit = {},
     onImportCustomBrandLogo: (Uri) -> Boolean = { false },
     onRemoveCustomBrandLogo: () -> Unit = {},
-    onOpenPlans: () -> Unit
+    onOpenPlans: () -> Unit,
+    onOpenPlansWithTrigger: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val textPrimary = if (isDark) Color.White else Color(0xFF0F172A)
@@ -2212,7 +2370,300 @@ fun CheckoutTab(
     ) {
         TopBannerAd(isDark = isDark, isUltraUser = isUltraUser, isAdFreePassActive = isAdFreePassActive)
 
-        // Rate Selector
+        // 1. MIS PERFILES FIRST (1-tap Copy + Share for instant Pago Móvil / Zelle / Binance)
+        val profileLimitReached = !isUltraUser && !UltraMath.canAddPaymentProfile(paymentProfiles.size, isUltraUser)
+        val storageHelper = remember(context) { com.julcer26.tasave.data.LocalStorageHelper(context) }
+        var hideSensitiveData by remember { mutableStateOf(storageHelper.isHideSensitiveData()) }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(cardBg)
+                .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isUltraUser) {
+                            "Mis Perfiles (${paymentProfiles.size})"
+                        } else {
+                            "Mis Perfiles (${paymentProfiles.size}/${UltraMath.FREE_PAYMENT_PROFILES_MAX} gratis)"
+                        },
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+                    Text(
+                        text = if (hideSensitiveData) {
+                            "Datos ocultos • Toca el ojo para mostrar"
+                        } else {
+                            "Copia en 1 toque listo para pegar en tu banco"
+                        },
+                        fontSize = 10.5.sp,
+                        color = if (hideSensitiveData) AmberUltra else textSecondary
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (hideSensitiveData) Color(0x29F59E0B)
+                                else if (isDark) Color(0x1AFFFFFF) else Color(0x140F172A)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (hideSensitiveData) Color(0x88F59E0B) else borderCol,
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                val next = !hideSensitiveData
+                                hideSensitiveData = next
+                                storageHelper.setHideSensitiveData(next)
+                                com.julcer26.tasave.widget.TasaVeUltraWidgetProvider.updateAll(context)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (hideSensitiveData) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (hideSensitiveData) "Mostrar datos sensibles" else "Ocultar datos sensibles",
+                            tint = if (hideSensitiveData) AmberUltra else textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            if (profileLimitReached) {
+                                Toast.makeText(
+                                    context,
+                                    "Gratis permite 1 perfil. Ultra desbloquea perfiles ilimitados.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                (onOpenPlansWithTrigger?.invoke("profile_limit") ?: onOpenPlans())
+                            } else {
+                                editingProfile = null
+                                showProfileDialog = true
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (profileLimitReached) Icons.Default.Lock else Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (profileLimitReached) "Ultra ∞" else "Nuevo",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (paymentProfiles.isEmpty()) {
+                Button(
+                    onClick = {
+                        editingProfile = null
+                        showProfileDialog = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald, contentColor = Color.Black)
+                ) {
+                    Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Crea tu primer Pago Móvil en 20s", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    paymentProfiles.forEach { profile ->
+                        val isSelected = profile.id == selectedProfile?.id
+                        val badgeBg = when (profile.type) {
+                            PaymentMethodType.PAGO_MOVIL -> Color(0x2610B981)
+                            PaymentMethodType.BANK_ACCOUNT -> Color(0x2660A5FA)
+                            PaymentMethodType.ZELLE -> Color(0x26A855F7)
+                            PaymentMethodType.BINANCE -> Color(0x26F59E0B)
+                        }
+                        val badgeTextCol = when (profile.type) {
+                            PaymentMethodType.PAGO_MOVIL -> EmeraldLight
+                            PaymentMethodType.BANK_ACCOUNT -> BlueEuro
+                            PaymentMethodType.ZELLE -> PurpleZelle
+                            PaymentMethodType.BINANCE -> AmberUltra
+                        }
+                        val badgeLabel = when (profile.type) {
+                            PaymentMethodType.PAGO_MOVIL -> "PAGO MÓVIL"
+                            PaymentMethodType.BANK_ACCOUNT -> "CUENTA"
+                            PaymentMethodType.ZELLE -> "ZELLE"
+                            PaymentMethodType.BINANCE -> "BINANCE PAY"
+                        }
+                        val rawSub = when (profile.type) {
+                            PaymentMethodType.PAGO_MOVIL ->
+                                "${profile.formattedBank()} • ${profile.formattedDoc()} • ${profile.formattedPhone()}"
+                            PaymentMethodType.BANK_ACCOUNT ->
+                                "${profile.formattedBank()} • ${profile.accountNumber}"
+                            PaymentMethodType.ZELLE ->
+                                listOf(profile.digitalIdentifier, profile.accountHolder)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • ")
+                                    .ifBlank { "Cuenta Zelle" }
+                            PaymentMethodType.BINANCE ->
+                                listOf(profile.digitalIdentifier, profile.accountHolder)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • ")
+                                    .ifBlank { "Binance Pay" }
+                        }
+                        val sub = if (hideSensitiveData) {
+                            when (profile.type) {
+                                PaymentMethodType.PAGO_MOVIL -> {
+                                    val docTail = profile.formattedDoc().takeLast(3)
+                                    val phoneTail = profile.formattedPhone().takeLast(3)
+                                    "${profile.formattedBank()} • ••••$docTail • ••••$phoneTail"
+                                }
+                                PaymentMethodType.BANK_ACCOUNT -> {
+                                    val accTail = profile.accountNumber.takeLast(4)
+                                    "${profile.formattedBank()} • •••• •••• $accTail"
+                                }
+                                PaymentMethodType.ZELLE -> "•••••• • Cuenta Zelle protegida"
+                                PaymentMethodType.BINANCE -> "•••••• • Binance Pay protegido"
+                            }
+                        } else {
+                            rawSub
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isSelected) {
+                                        if (isDark) Color(0x1F10B981) else Color(0x1410B981)
+                                    } else {
+                                        if (isDark) Color(0xFF1B1B21) else Color(0xFFF8FAFC)
+                                    }
+                                )
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) Emerald else borderCol,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    onSelectProfile(if (isSelected) null else profile.id)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isSelected) EmeraldLight else textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(badgeBg)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = badgeLabel,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = badgeTextCol
+                                        )
+                                    }
+                                    Text(
+                                        text = profile.displayTitle(),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = sub,
+                                    fontSize = 10.5.sp,
+                                    color = textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            // 1-tap Copy bank auto-paste button
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0x2610B981))
+                                    .clickable {
+                                        val copyText = profile.formatBankAutoPaste().ifBlank { rawSub }
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Perfil Tasa VE", copyText))
+                                        com.julcer26.tasave.analytics.AnalyticsTracker.logProfileCopiedQuick(
+                                            context, "profiles_tab", profile.type.name
+                                        )
+                                        Toast.makeText(context, "Datos copiados listos para tu banco", Toast.LENGTH_SHORT).show()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Copiar datos",
+                                    tint = EmeraldLight,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    editingProfile = profile
+                                    showProfileDialog = true
+                                },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Editar",
+                                    tint = textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeleteProfile(profile.id) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Eliminar",
+                                    tint = Color(0xFFEF4444),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. RATE SELECTOR & SACA TU CUENTA
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2244,13 +2695,43 @@ fun CheckoutTab(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "SACA TU CUENTA",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = EmeraldLight,
-                letterSpacing = 0.6.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "SACA TU CUENTA",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = EmeraldLight,
+                    letterSpacing = 0.6.sp
+                )
+                if (cartTotalUsd > 0.005) {
+                    TextButton(
+                        onClick = {
+                            totalUsdStr = VeNumberFormat.toCanonicalFixed(cartTotalUsd, decimals = 2)
+                            Toast.makeText(context, "Total del carrito cargado", Toast.LENGTH_SHORT).show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(26.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingCartCheckout,
+                            contentDescription = null,
+                            tint = EmeraldLight,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Traer carrito ($${VeNumberFormat.formatMoney(cartTotalUsd)})",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldLight
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = totalUsdStr,
@@ -2484,275 +2965,6 @@ fun CheckoutTab(
             }
         }
 
-        // Multi-Profile Pago Móvil, Bank Accounts, Zelle & Binance Pay Section
-        val profileLimitReached = !isUltraUser && !UltraMath.canAddPaymentProfile(paymentProfiles.size, isUltraUser)
-        val storageHelper = remember(context) { com.julcer26.tasave.data.LocalStorageHelper(context) }
-        var hideSensitiveData by remember { mutableStateOf(storageHelper.isHideSensitiveData()) }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(cardBg)
-                .border(1.dp, borderCol, RoundedCornerShape(20.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isUltraUser) {
-                            "Mis Perfiles (${paymentProfiles.size})"
-                        } else {
-                            "Mis Perfiles (${paymentProfiles.size}/${UltraMath.FREE_PAYMENT_PROFILES_MAX} gratis)"
-                        },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary
-                    )
-                    Text(
-                        text = if (hideSensitiveData) {
-                            "Datos sensibles ocultos • Toca el botón de privacidad para mostrar"
-                        } else {
-                            "Pago Móvil, Bancos, Zelle o Binance • Toca para incluir"
-                        },
-                        fontSize = 10.5.sp,
-                        color = if (hideSensitiveData) AmberUltra else textSecondary
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (hideSensitiveData) Color(0x29F59E0B)
-                                else if (isDark) Color(0x1AFFFFFF) else Color(0x140F172A)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (hideSensitiveData) Color(0x88F59E0B) else borderCol,
-                                shape = CircleShape
-                            )
-                            .clickable {
-                                val next = !hideSensitiveData
-                                hideSensitiveData = next
-                                storageHelper.setHideSensitiveData(next)
-                                com.julcer26.tasave.widget.TasaVeUltraWidgetProvider.updateAll(context)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (hideSensitiveData) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = if (hideSensitiveData) "Mostrar datos sensibles" else "Ocultar datos sensibles",
-                            tint = if (hideSensitiveData) AmberUltra else textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            if (profileLimitReached) {
-                                Toast.makeText(
-                                    context,
-                                    "Gratis permite 1 perfil. Ultra desbloquea perfiles ilimitados.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                onOpenPlans()
-                            } else {
-                                editingProfile = null
-                                showProfileDialog = true
-                            }
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (profileLimitReached) Icons.Default.Lock else Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (profileLimitReached) "Ultra ∞" else "Nueva",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            if (paymentProfiles.isEmpty()) {
-                OutlinedButton(
-                    onClick = {
-                        editingProfile = null
-                        showProfileDialog = true
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, borderCol)
-                ) {
-                    Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldLight)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Agregar Pago Móvil, Banco, Zelle o Binance", fontSize = 11.5.sp, color = textPrimary)
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    paymentProfiles.forEach { profile ->
-                        val isSelected = profile.id == selectedProfile?.id
-                        val badgeBg = when (profile.type) {
-                            PaymentMethodType.PAGO_MOVIL -> Color(0x2610B981)
-                            PaymentMethodType.BANK_ACCOUNT -> Color(0x2660A5FA)
-                            PaymentMethodType.ZELLE -> Color(0x26A855F7)
-                            PaymentMethodType.BINANCE -> Color(0x26F59E0B)
-                        }
-                        val badgeTextCol = when (profile.type) {
-                            PaymentMethodType.PAGO_MOVIL -> EmeraldLight
-                            PaymentMethodType.BANK_ACCOUNT -> BlueEuro
-                            PaymentMethodType.ZELLE -> PurpleZelle
-                            PaymentMethodType.BINANCE -> AmberUltra
-                        }
-                        val badgeLabel = when (profile.type) {
-                            PaymentMethodType.PAGO_MOVIL -> "PAGO MÓVIL"
-                            PaymentMethodType.BANK_ACCOUNT -> "CUENTA"
-                            PaymentMethodType.ZELLE -> "ZELLE"
-                            PaymentMethodType.BINANCE -> "BINANCE PAY"
-                        }
-                        val rawSub = when (profile.type) {
-                            PaymentMethodType.PAGO_MOVIL ->
-                                "${profile.formattedBank()} • ${profile.formattedDoc()} • ${profile.formattedPhone()}"
-                            PaymentMethodType.BANK_ACCOUNT ->
-                                "${profile.formattedBank()} • ${profile.accountNumber}"
-                            PaymentMethodType.ZELLE ->
-                                listOf(profile.digitalIdentifier, profile.accountHolder)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" • ")
-                                    .ifBlank { "Cuenta Zelle" }
-                            PaymentMethodType.BINANCE ->
-                                listOf(profile.digitalIdentifier, profile.accountHolder)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" • ")
-                                    .ifBlank { "Binance Pay" }
-                        }
-                        val sub = if (hideSensitiveData) {
-                            when (profile.type) {
-                                PaymentMethodType.PAGO_MOVIL -> {
-                                    val docTail = profile.formattedDoc().takeLast(3)
-                                    val phoneTail = profile.formattedPhone().takeLast(3)
-                                    "${profile.formattedBank()} • ••••$docTail • ••••$phoneTail"
-                                }
-                                PaymentMethodType.BANK_ACCOUNT -> {
-                                    val accTail = profile.accountNumber.takeLast(4)
-                                    "${profile.formattedBank()} • •••• •••• $accTail"
-                                }
-                                PaymentMethodType.ZELLE -> "•••••• • Cuenta Zelle protegida"
-                                PaymentMethodType.BINANCE -> "•••••• • Binance Pay protegido"
-                            }
-                        } else {
-                            rawSub
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (isSelected) {
-                                        if (isDark) Color(0x1F10B981) else Color(0x1410B981)
-                                    } else {
-                                        if (isDark) Color(0xFF1B1B21) else Color(0xFFF8FAFC)
-                                    }
-                                )
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) Emerald else borderCol,
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .clickable {
-                                    onSelectProfile(if (isSelected) null else profile.id)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (isSelected) EmeraldLight else textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(badgeBg)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = badgeLabel,
-                                            fontSize = 8.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = badgeTextCol
-                                        )
-                                    }
-                                    Text(
-                                        text = profile.displayTitle(),
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Text(
-                                    text = sub,
-                                    fontSize = 10.5.sp,
-                                    color = textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    editingProfile = profile
-                                    showProfileDialog = true
-                                },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Editar",
-                                    tint = textSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { onDeleteProfile(profile.id) },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Eliminar",
-                                    tint = Color(0xFFEF4444),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Custom Brand Header Card for Checkout PNG Cards (Ultra / Business)
         val hasCustomBrandConfigured = isUltraUser && (customLogoPreviewBitmap != null || customBrandName.isNotBlank())
         Row(
@@ -2774,7 +2986,7 @@ fun CheckoutTab(
                             "Activa tu Perfil personalizado con Tasa VE Ultra.",
                             Toast.LENGTH_SHORT
                         ).show()
-                        onOpenPlans()
+                        (onOpenPlansWithTrigger?.invoke("brand_lock") ?: onOpenPlans())
                     }
                 }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -3689,6 +3901,7 @@ private fun BankPickerDialog(
 // =========================================================================
 // COMPARATIVA DE PLANES: GRATIS vs TASA VE ULTRA ($0.99/mes o $7.99/año)
 // =========================================================================
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun PlansComparisonDialog(
     isDark: Boolean,
@@ -3697,16 +3910,37 @@ fun PlansComparisonDialog(
     isRewardedAdLoading: Boolean = false,
     ultraMonthlyPrice: String,
     ultraYearlyPrice: String,
+    triggerSource: String = "manual",
+    hasYearlyFreeTrial: Boolean = false,
+    yearlyTrialLabel: String? = null,
     onPurchaseUltraMonthly: () -> Unit,
     onPurchaseUltraYearly: () -> Unit,
     onWatchAdFreePass: (() -> Unit)? = null,
     onRestorePurchases: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val dialogBg = if (isDark) Color(0xFF0E0E11) else Color(0xFFF8FAFC)
     val cardBg = if (isDark) Color(0xFF17171D) else Color.White
     val textPrimary = if (isDark) Color.White else Color(0xFF0F172A)
     val textSecondary = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+
+    var selectedYearly by remember { mutableStateOf(true) }
+
+    val (headline, subtitle) = when (triggerSource) {
+        "cart_limit", "cart_tax" ->
+            "Suma todo tu mercado sin límites" to "Carrito ilimitado, escáner continuo y cálculo de IVA/IGTF"
+        "profile_limit", "brand_lock" ->
+            "Cobra más rápido y profesional" to "Perfiles bancarios ilimitados y tu logo en cada tarjeta"
+        "scanner_limit" ->
+            "Escanea precios sin pausas ni límites" to "Escáner continuo directo al carrito y cero anuncios"
+        "notif_lock", "widget_lock", "quick_calc_lock" ->
+            "Convierte sin salir de tus chats" to "Notificación flotante, calculadora rápida y Widget Ultra"
+        "bcv_alert_lock" ->
+            "Entérate primero de la tasa BCV" to "Aviso puntual cuando publiquen la tasa de mañana + cero anuncios"
+        else ->
+            "Tasa VE Ultra" to "Cero publicidad y todas las funciones ilimitadas"
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -3731,16 +3965,16 @@ fun PlansComparisonDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Tasa VE Ultra",
+                            text = headline,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = textPrimary
                         )
                         Text(
-                            text = "Sin publicidad y todas las funciones ilimitadas",
-                            fontSize = 11.sp,
+                            text = subtitle,
+                            fontSize = 11.5.sp,
                             color = EmeraldLight,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -3750,50 +3984,7 @@ fun PlansComparisonDialog(
                     }
                 }
 
-                // Comparison Table (Gratis vs Ultra)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(cardBg)
-                        .border(1.dp, Color(0x1F94A3B8), RoundedCornerShape(20.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text("Función", modifier = Modifier.weight(1.8f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = textSecondary)
-                        Text("Gratis", modifier = Modifier.weight(0.8f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = textSecondary, textAlign = TextAlign.Center)
-                        Text("Ultra", modifier = Modifier.weight(0.8f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = AmberUltra, textAlign = TextAlign.Center)
-                    }
-                    HorizontalDivider(color = Color(0x1A94A3B8))
-
-                    val rows = listOf(
-                        listOf("Conversor exacto $, €, Bs., USDT y COP", "✓", "✓"),
-                        listOf("Calendario Bancario e historial", "✓", "✓"),
-                        listOf("Extras (¿Qué me conviene más?, ¿Dividimos la cuenta?)", "✓", "✓"),
-                        listOf("Saca tu cuenta + Compartir perfil", "✓", "✓"),
-                        listOf("Perfiles bancarios (PM/Banco/Zelle/Bin.)", "1", "∞"),
-                        listOf("Carrito inteligente", "5 prod.", "∞ + IVA/IGTF"),
-                        listOf("Escáner de precios", "3/día +5 Ad", "∞"),
-                        listOf("Sin publicidad", "12h/Video", "✓ Siempre"),
-                        listOf("Widget Tasas del Día", "✓", "✓"),
-                        listOf("Widget Calculadora y Perfiles", "—", "✓"),
-                        listOf("Notificación flotante (tasas + calc. + PM)", "—", "✓"),
-                        listOf("Perfil personalizado", "—", "✓")
-                    )
-                    rows.forEach { cols ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(cols[0], modifier = Modifier.weight(1.8f), fontSize = 11.sp, color = textPrimary)
-                            Text(cols[1], modifier = Modifier.weight(0.8f), fontSize = 11.sp, color = textSecondary, textAlign = TextAlign.Center)
-                            Text(cols[2], modifier = Modifier.weight(0.8f), fontSize = 11.sp, color = AmberUltra, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-
-                // Ultra CTA Card
+                // Ultra CTA Card (Annual anchored first - Save 33%)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3805,108 +3996,209 @@ fun PlansComparisonDialog(
                         )
                         .border(1.dp, Color(0x66F59E0B), RoundedCornerShape(20.dp))
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (isUltraUser) "Tasa VE Ultra Activo ⭐" else "Activa Tasa VE Ultra",
+                        text = if (isUltraUser) "Tasa VE Ultra Activo ⭐" else "Elige tu plan Ultra",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = textPrimary
                     )
-                    Text(
-                        text = "Cero anuncios, notificación flotante con tasas, calculadora y Pago Móvil, escáner ∞, carrito ∞ + IVA/IGTF, perfiles ∞, perfil personalizado y Widgets Ultra. Cancela cuando quieras.",
-                        fontSize = 11.sp,
-                        color = textSecondary,
-                        lineHeight = 15.sp
-                    )
                     if (!isUltraUser) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = onPurchaseUltraMonthly,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 46.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = AmberUltra, contentColor = Color.Black)
-                            ) {
-                                Text(ultraMonthlyPrice, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-                            }
-                            OutlinedButton(
-                                onClick = onPurchaseUltraYearly,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 46.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, AmberUltra)
-                            ) {
-                                Text(ultraYearlyPrice, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = AmberUltra)
-                            }
-                        }
-                    }
-                }
-
-                if (!isUltraUser && onWatchAdFreePass != null) {
-                    if (isAdFreePassActive) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0x1F10B981))
-                                .border(1.dp, Color(0x4D10B981), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = EmeraldLight,
-                                modifier = Modifier.size(16.dp)
+                            // Yearly Option (Preselected, Best Value)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (selectedYearly) Color(0x33F59E0B) else cardBg
+                                    )
+                                    .border(
+                                        width = if (selectedYearly) 2.dp else 1.dp,
+                                        color = if (selectedYearly) AmberUltra else Color(0x3394A3B8),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable {
+                                        selectedYearly = true
+                                        com.julcer26.tasave.analytics.AnalyticsTracker.logPaywallPlanSelected(
+                                            context, "yearly", hasYearlyFreeTrial
+                                        )
+                                    }
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(AmberUltra)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (yearlyTrialLabel != null) "AHORRA 33% • $yearlyTrialLabel" else "AHORRA 33%",
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.Black,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = ultraYearlyPrice,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = textPrimary
+                                )
+                                Text(
+                                    text = "Solo $0.67 / mes",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = EmeraldLight
+                                )
+                            }
+
+                            // Monthly Option
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (!selectedYearly) Color(0x33F59E0B) else cardBg
+                                    )
+                                    .border(
+                                        width = if (!selectedYearly) 2.dp else 1.dp,
+                                        color = if (!selectedYearly) AmberUltra else Color(0x3394A3B8),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable {
+                                        selectedYearly = false
+                                        com.julcer26.tasave.analytics.AnalyticsTracker.logPaywallPlanSelected(
+                                            context, "monthly", false
+                                        )
+                                    }
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "MENSUAL",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textSecondary
+                                )
+                                Text(
+                                    text = ultraMonthlyPrice,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = textPrimary
+                                )
+                                Text(
+                                    text = "Cancela cuando quieras",
+                                    fontSize = 10.sp,
+                                    color = textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                if (selectedYearly) onPurchaseUltraYearly() else onPurchaseUltraMonthly()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AmberUltra,
+                                contentColor = Color.Black
                             )
+                        ) {
+                            Icon(Icons.Default.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Pase 12h sin anuncios activo en este dispositivo",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = EmeraldLight
+                                text = when {
+                                    selectedYearly && yearlyTrialLabel != null -> "Probar $yearlyTrialLabel ($ultraYearlyPrice)"
+                                    selectedYearly -> "Activar Ultra Anual ($ultraYearlyPrice)"
+                                    else -> "Activar Ultra Mensual ($ultraMonthlyPrice)"
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.5.sp
                             )
                         }
                     } else {
-                        OutlinedButton(
-                            onClick = onWatchAdFreePass,
-                            enabled = !isRewardedAdLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 42.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0x4D10B981))
+                        Text(
+                            text = "Tienes todas las funciones activas y cero anuncios.",
+                            fontSize = 11.5.sp,
+                            color = EmeraldLight,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // Compact Benefits Comparison Table (Gratis vs Ultra)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
+                        .border(1.dp, Color(0x1F94A3B8), RoundedCornerShape(20.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text("Función", modifier = Modifier.weight(1.8f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = textSecondary)
+                        Text("Gratis", modifier = Modifier.weight(0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = textSecondary, textAlign = TextAlign.Center)
+                        Text("Ultra", modifier = Modifier.weight(0.85f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = AmberUltra, textAlign = TextAlign.Center)
+                    }
+                    HorizontalDivider(color = Color(0x1A94A3B8))
+
+                    val rows = listOf(
+                        listOf("Cero publicidad en toda la app", "—", "✓ Siempre"),
+                        listOf("Escáner continuo de precios", "3/día", "∞ Ráfaga"),
+                        listOf("Carrito inteligente + IVA/IGTF", "5 prod.", "∞ + IVA/IGTF"),
+                        listOf("Perfiles bancarios + tu logo", "1 perfil", "∞ + Logo"),
+                        listOf("Notificación flotante y Widget Ultra", "—", "✓"),
+                        listOf("Aviso puntual nueva tasa BCV mañana", "—", "✓"),
+                        listOf("Conversor 5 monedas, Calendario y Extras", "✓", "✓")
+                    )
+                    rows.forEach { cols ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (isRewardedAdLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = EmeraldLight
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Cargando video...", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = EmeraldLight)
-                            } else {
-                                Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldLight)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "12h sin banners ni pausas (Ver 1 video)",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldLight
-                                )
-                            }
+                            Text(cols[0], modifier = Modifier.weight(1.8f), fontSize = 11.sp, color = textPrimary)
+                            Text(cols[1], modifier = Modifier.weight(0.75f), fontSize = 11.sp, color = textSecondary, textAlign = TextAlign.Center)
+                            Text(cols[2], modifier = Modifier.weight(0.85f), fontSize = 11.sp, color = AmberUltra, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         }
                     }
                 }
 
-                TextButton(
-                    onClick = onRestorePurchases,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Restaurar suscripción", fontSize = 11.sp, color = textSecondary)
+                    TextButton(onClick = onRestorePurchases) {
+                        Text("Restaurar suscripción", fontSize = 11.sp, color = textSecondary)
+                    }
+                    TextButton(
+                        onClick = {
+                            com.julcer26.tasave.analytics.AnalyticsTracker.logPromoRedeemClicked(context, "paywall")
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/redeem"))
+                                )
+                            }.onFailure {
+                                Toast.makeText(context, "Abre Google Play → Pagos y suscripciones → Canjear código", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    ) {
+                        Text("Canjear código", fontSize = 11.sp, color = EmeraldLight, fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Text(

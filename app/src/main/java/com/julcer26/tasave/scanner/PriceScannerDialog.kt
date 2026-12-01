@@ -80,6 +80,9 @@ fun PriceScannerDialog(
     usdBcv: RateInfo?,
     eurBcv: RateInfo?,
     usdtParalelo: RateInfo?,
+    burstMode: Boolean = false,
+    burstAddedCount: Int = 0,
+    canClaimRewardedBonus: Boolean = true,
     isRewardedAdLoading: Boolean = false,
     onWatchRewardedAd: () -> Unit = {},
     onSelectRate: (String) -> Unit,
@@ -185,47 +188,53 @@ fun PriceScannerDialog(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Ya usaste tus escaneos gratuitos de hoy. Mira un anuncio corto para desbloquear +5 escaneos hoy, o pásate a Tasa VE Ultra ($ultraPrice) para escáner ilimitado y cero anuncios.",
+                        text = if (canClaimRewardedBonus) {
+                            "Ya usaste tus 3 escaneos gratuitos de hoy. Mira un anuncio corto para desbloquear +5 escaneos (1 vez al día), o pásate a Tasa VE Ultra ($ultraPrice) para escáner continuo ilimitado."
+                        } else {
+                            "Ya usaste todos tus escaneos gratuitos de hoy (incluyendo el bono diario). Activa Tasa VE Ultra ($ultraPrice) para escáner continuo ilimitado y cero anuncios."
+                        },
                         fontSize = 13.sp,
                         color = Color(0xFF94A3B8),
                         textAlign = TextAlign.Center,
                         lineHeight = 19.sp
                     )
                     Spacer(modifier = Modifier.height(22.dp))
-                    Button(
-                        onClick = onWatchRewardedAd,
-                        enabled = !isRewardedAdLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = emerald,
-                            contentColor = Color.Black
-                        ),
-                        contentPadding = PaddingValues(vertical = 14.dp)
-                    ) {
-                        if (isRewardedAdLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.Black
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Cargando anuncio...",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                        } else {
-                            Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(19.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Ver anuncio corto (+5 escaneos hoy)",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp
-                            )
+                    if (canClaimRewardedBonus) {
+                        Button(
+                            onClick = onWatchRewardedAd,
+                            enabled = !isRewardedAdLoading,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = emerald,
+                                contentColor = Color.Black
+                            ),
+                            contentPadding = PaddingValues(vertical = 14.dp)
+                        ) {
+                            if (isRewardedAdLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.Black
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Cargando anuncio...",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            } else {
+                                Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(19.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Ver anuncio corto (+5 escaneos hoy)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp
+                                )
+                            }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = onUpgradeUltra,
                         modifier = Modifier.fillMaxWidth(),
@@ -978,7 +987,9 @@ fun PriceScannerDialog(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                if (isUserPinned && !isPaused) {
+                                if (burstMode && burstAddedCount > 0) {
+                                    onDismiss()
+                                } else if (isUserPinned && !isPaused) {
                                     stabilizer.clearPin()
                                     isUserPinned = false
                                 } else {
@@ -997,13 +1008,18 @@ fun PriceScannerDialog(
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
                             Icon(
-                                imageVector = if (isPaused || isUserPinned) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                imageVector = when {
+                                    burstMode && burstAddedCount > 0 -> Icons.Default.DoneAll
+                                    isPaused || isUserPinned -> Icons.Default.PlayArrow
+                                    else -> Icons.Default.Pause
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when {
+                                    burstMode && burstAddedCount > 0 -> "Listo ($burstAddedCount)"
                                     isPaused -> "Reanudar"
                                     isUserPinned -> "Reanudar"
                                     else -> "Pausar"
@@ -1017,7 +1033,14 @@ fun PriceScannerDialog(
                             onClick = {
                                 val price = selectedPrice ?: return@Button
                                 onApplyPrice(price.amount, effectiveIsVes, activeRateKey)
-                                onDismiss()
+                                if (burstMode) {
+                                    stabilizer.clearPin()
+                                    isUserPinned = false
+                                    isPaused = false
+                                    selectedPrice = null
+                                } else {
+                                    onDismiss()
+                                }
                             },
                             enabled = selectedPrice != null,
                             modifier = Modifier.weight(1.3f),
@@ -1031,13 +1054,13 @@ fun PriceScannerDialog(
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = if (burstMode) Icons.Default.AddShoppingCart else Icons.Default.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Usar precio",
+                                text = if (burstMode) "Agregar y seguir" else "Usar precio",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )

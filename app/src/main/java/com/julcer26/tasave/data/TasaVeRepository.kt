@@ -38,9 +38,9 @@ class TasaVeRepository(
 
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(4, TimeUnit.SECONDS)
-            .writeTimeout(4, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
             .build()
     }
 
@@ -104,9 +104,9 @@ class TasaVeRepository(
 
         try {
             coroutineScope {
-                val usdDeferred = async { apiService.getUsdOficial() }
-                val eurDeferred = async { apiService.getEurOficial() }
-                val usdtDeferred = async { apiService.getUsdtParalelo() }
+                val usdDeferred = async { runCatching { apiService.getUsdOficial() }.getOrNull() }
+                val eurDeferred = async { runCatching { apiService.getEurOficial() }.getOrNull() }
+                val usdtDeferred = async { runCatching { apiService.getUsdtParalelo() }.getOrNull() }
                 val bcvDetailedDeferred = async {
                     runCatching { apiService.getBcvDetailed() }.getOrNull()
                 }
@@ -121,6 +121,24 @@ class TasaVeRepository(
                 val copTrm = copTrmDeferred.await()
 
                 val cachedFallback = cacheHelper.getAllCachedRates()
+                val hadRealCacheBefore = cacheHelper.hasCachedData()
+
+                val usdOk = (usdResponse != null && usdResponse.promedio > 0.0) ||
+                    (bcvDetailed?.current?.usd?.let { it > 0.0 } == true)
+                val eurOk = (eurResponse != null && eurResponse.promedio > 0.0) ||
+                    (bcvDetailed?.current?.eur?.let { it > 0.0 } == true)
+                val usdtOk = usdtResponse != null && usdtResponse.promedio > 0.0
+
+                val failed = buildList {
+                    if (!usdOk) add("usd_bcv")
+                    if (!eurOk) add("eur_bcv")
+                    if (!usdtOk) add("usdt")
+                }
+
+                if (!usdOk && !eurOk && !usdtOk) {
+                    throw IllegalStateException("All primary rate endpoints failed")
+                }
+
                 val resolvedCopPerUsd: Double
                 val resolvedCopDate: String
                 val copTrmValor = copTrm?.valor
@@ -139,23 +157,26 @@ class TasaVeRepository(
                 }
 
                 val todayCaracas = todayCaracasIsoDate()
+                val fallbackUsdVal = usdResponse?.promedio?.takeIf { it > 0.0 } ?: cachedFallback.usdBcv.rate
+                val fallbackEurVal = eurResponse?.promedio?.takeIf { it > 0.0 } ?: cachedFallback.eurBcv.rate
                 val resolvedBcv = resolveBcvTodayAndNext(
                     bcvResp = bcvDetailed,
-                    fallbackUsd = usdResponse.promedio,
-                    fallbackEur = eurResponse.promedio,
+                    fallbackUsd = fallbackUsdVal,
+                    fallbackEur = fallbackEurVal,
                     todayIso = todayCaracas
                 )
 
-                val usdDate = formatDate(usdResponse.fechaActualizacion) ?: getCurrentDateString()
-                val eurDate = formatDate(eurResponse.fechaActualizacion) ?: getCurrentDateString()
-                val usdtDate = formatDate(usdtResponse.fechaActualizacion) ?: getCurrentDateString()
+                val resolvedUsdtVal = usdtResponse?.promedio?.takeIf { it > 0.0 } ?: cachedFallback.usdtParalelo.rate
+                val usdDate = if (usdOk) formatDate(usdResponse?.fechaActualizacion) ?: getCurrentDateString() else cachedFallback.usdBcv.dateUpdated
+                val eurDate = if (eurOk) formatDate(eurResponse?.fechaActualizacion) ?: getCurrentDateString() else cachedFallback.eurBcv.dateUpdated
+                val usdtDate = if (usdtOk) formatDate(usdtResponse?.fechaActualizacion) ?: getCurrentDateString() else cachedFallback.usdtParalelo.dateUpdated
 
                 cacheHelper.saveRates(
                     usd = resolvedBcv.todayUsd,
                     usdDate = usdDate,
                     eur = resolvedBcv.todayEur,
                     eurDate = eurDate,
-                    usdt = usdtResponse.promedio,
+                    usdt = resolvedUsdtVal,
                     usdtDate = usdtDate,
                     usdEffectiveIso = resolvedBcv.todayEffectiveIso,
                     eurEffectiveIso = resolvedBcv.todayEffectiveIso,
@@ -174,7 +195,7 @@ class TasaVeRepository(
                     symbol = "$",
                     rate = resolvedBcv.todayUsd,
                     dateUpdated = usdDate,
-                    isLocalOffline = false,
+                    isLocalOffline = !usdOk,
                     effectiveDateIso = resolvedBcv.todayEffectiveIso,
                     changePercent = resolvedBcv.usdChangePct
                 )
@@ -184,7 +205,7 @@ class TasaVeRepository(
                     symbol = "€",
                     rate = resolvedBcv.todayEur,
                     dateUpdated = eurDate,
-                    isLocalOffline = false,
+                    isLocalOffline = !eurOk,
                     effectiveDateIso = resolvedBcv.todayEffectiveIso,
                     changePercent = resolvedBcv.eurChangePct
                 )
@@ -192,9 +213,9 @@ class TasaVeRepository(
                     key = "USDT",
                     label = "USDT Binance",
                     symbol = "₮",
-                    rate = usdtResponse.promedio,
+                    rate = resolvedUsdtVal,
                     dateUpdated = usdtDate,
-                    isLocalOffline = false
+                    isLocalOffline = !usdtOk
                 )
                 val copRate = RateInfo(
                     key = "COP",
@@ -202,7 +223,7 @@ class TasaVeRepository(
                     symbol = "COP",
                     rate = if (resolvedCopPerUsd > 0.0) resolvedBcv.todayUsd / resolvedCopPerUsd else 0.0,
                     dateUpdated = resolvedCopDate,
-                    isLocalOffline = false
+                    isLocalOffline = !usdOk
                 )
 
                 val nextUsdRate = if (resolvedBcv.nextUsd != null && resolvedBcv.nextEffectiveIso != null) {
@@ -240,12 +261,16 @@ class TasaVeRepository(
                     nextBcvDateIso = resolvedBcv.nextEffectiveIso,
                     copPerUsd = resolvedCopPerUsd,
                     copRate = copRate,
-                    isFromCache = false
+                    isFromCache = false,
+                    isPartialOffline = failed.isNotEmpty(),
+                    failedEndpoints = failed,
+                    hasRealCache = hadRealCacheBefore || failed.size < 3
                 )
             }
         } catch (e: Exception) {
             Log.e("TasaVeRepository", "Error fetching from APIs, falling back to local storage", e)
             val cached = cacheHelper.getAllCachedRates()
+            val hasRealCache = cacheHelper.hasCachedData()
             val copRateOffline = RateInfo(
                 key = "COP",
                 label = "Peso Colombiano",
@@ -264,7 +289,10 @@ class TasaVeRepository(
                 copPerUsd = cached.copPerUsd,
                 copRate = copRateOffline,
                 isFromCache = true,
-                isOfflineError = true
+                isOfflineError = true,
+                isPartialOffline = false,
+                failedEndpoints = listOf("usd_bcv", "eur_bcv", "usdt"),
+                hasRealCache = hasRealCache
             )
         }
     }
@@ -477,7 +505,10 @@ sealed class TasaVeRatesResult {
         val copPerUsd: Double = 4320.0,
         val copRate: RateInfo? = null,
         val isFromCache: Boolean,
-        val isOfflineError: Boolean = false
+        val isOfflineError: Boolean = false,
+        val isPartialOffline: Boolean = false,
+        val failedEndpoints: List<String> = emptyList(),
+        val hasRealCache: Boolean = true
     ) : TasaVeRatesResult()
     data class Error(val message: String) : TasaVeRatesResult()
 }
