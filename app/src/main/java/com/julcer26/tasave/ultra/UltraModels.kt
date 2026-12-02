@@ -165,6 +165,23 @@ data class CartSummary(
 )
 
 @Immutable
+data class CartBudget(
+    val amount: Double,
+    val currency: PaymentDepositCurrency = PaymentDepositCurrency.USD
+)
+
+@Immutable
+data class CartBudgetStatus(
+    val budgetAmount: Double,
+    val spentInBudgetCurrency: Double,
+    val remainingInBudgetCurrency: Double,
+    val exceededByInBudgetCurrency: Double,
+    val isExceeded: Boolean,
+    val progressFraction: Float,
+    val currency: PaymentDepositCurrency
+)
+
+@Immutable
 data class RateSnapshot(
     val timestampMs: Long,
     val label: String,
@@ -242,6 +259,41 @@ object UltraMath {
             totalVes = totalVes,
             totalEur = totalEur,
             totalUsdt = totalUsdt
+        )
+    }
+
+    fun calculateCartBudgetStatus(
+        budget: CartBudget,
+        summary: CartSummary,
+        copPerUsd: Double
+    ): CartBudgetStatus {
+        val safeBudget = budget.amount.coerceAtLeast(0.0)
+        val spent = when (budget.currency) {
+            PaymentDepositCurrency.USD -> summary.totalUsd
+            PaymentDepositCurrency.VES -> summary.totalVes
+            PaymentDepositCurrency.EUR -> summary.totalEur
+            PaymentDepositCurrency.USDT -> summary.totalUsdt
+            PaymentDepositCurrency.COP -> if (copPerUsd > 0.0) summary.totalUsd * copPerUsd else 0.0
+        }.coerceAtLeast(0.0)
+
+        val delta = safeBudget - spent
+        val isExceeded = safeBudget > 0.0 && delta < -0.004
+        val remaining = if (isExceeded) 0.0 else delta.coerceAtLeast(0.0)
+        val exceededBy = if (isExceeded) (-delta).coerceAtLeast(0.0) else 0.0
+        val progress = if (safeBudget > 0.0) {
+            (spent / safeBudget).toFloat().coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        return CartBudgetStatus(
+            budgetAmount = safeBudget,
+            spentInBudgetCurrency = spent,
+            remainingInBudgetCurrency = remaining,
+            exceededByInBudgetCurrency = exceededBy,
+            isExceeded = isExceeded,
+            progressFraction = progress,
+            currency = budget.currency
         )
     }
 

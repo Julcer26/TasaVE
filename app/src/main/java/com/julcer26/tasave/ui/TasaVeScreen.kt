@@ -114,6 +114,7 @@ fun TasaVeScreen(
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val cartIvaEnabled by viewModel.cartIvaEnabled.collectAsStateWithLifecycle()
     val cartIgtfEnabled by viewModel.cartIgtfEnabled.collectAsStateWithLifecycle()
+    val cartBudget by viewModel.cartBudget.collectAsStateWithLifecycle()
     val rateSnapshots by viewModel.rateSnapshots.collectAsStateWithLifecycle()
     val isHistoryLoading by viewModel.isHistoryLoading.collectAsStateWithLifecycle()
     val paymentProfiles by viewModel.paymentProfiles.collectAsStateWithLifecycle()
@@ -590,6 +591,9 @@ fun TasaVeScreen(
                         cartItems = cartItems,
                         applyIva = cartIvaEnabled,
                         applyIgtf = cartIgtfEnabled,
+                        cartBudget = cartBudget,
+                        onSetBudget = { amount, currency -> viewModel.setCartBudget(amount, currency) },
+                        onClearBudget = { viewModel.clearCartBudget() },
                         paymentProfiles = paymentProfiles,
                         selectedProfileId = selectedPaymentProfileId,
                         customBrandName = customBrandName,

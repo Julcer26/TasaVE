@@ -557,6 +557,80 @@ class UltraMathAndBillingTest {
         assertEquals(10.0, splitCop.perPersonUsd, 0.001)
         assertEquals(500.0, splitCop.perPersonBs, 0.001)
     }
+
+    @Test
+    fun cartBudgetStatus_calculatesRemainingAndOverBudgetAcrossAllCurrencies() {
+        val summary = CartSummary(
+            subtotalUsd = 48.0,
+            ivaUsd = 0.0,
+            igtfUsd = 0.0,
+            totalUsd = 48.0,
+            totalVes = 2400.0,
+            totalEur = 40.0,
+            totalUsdt = 42.0
+        )
+
+        // Within budget in USD
+        val usdOk = UltraMath.calculateCartBudgetStatus(
+            budget = CartBudget(amount = 60.0, currency = PaymentDepositCurrency.USD),
+            summary = summary,
+            copPerUsd = 4000.0
+        )
+        assertFalse(usdOk.isExceeded)
+        assertEquals(48.0, usdOk.spentInBudgetCurrency, 0.001)
+        assertEquals(12.0, usdOk.remainingInBudgetCurrency, 0.001)
+        assertEquals(0.0, usdOk.exceededByInBudgetCurrency, 0.001)
+        assertEquals(0.8f, usdOk.progressFraction, 0.001f)
+
+        // Exceeded budget in USD (non-blocking, reports exact excess)
+        val usdOver = UltraMath.calculateCartBudgetStatus(
+            budget = CartBudget(amount = 40.0, currency = PaymentDepositCurrency.USD),
+            summary = summary,
+            copPerUsd = 4000.0
+        )
+        assertTrue(usdOver.isExceeded)
+        assertEquals(0.0, usdOver.remainingInBudgetCurrency, 0.001)
+        assertEquals(8.0, usdOver.exceededByInBudgetCurrency, 0.001)
+        assertEquals(1f, usdOver.progressFraction, 0.001f)
+
+        // Exact boundary in VES (not exceeded)
+        val vesExact = UltraMath.calculateCartBudgetStatus(
+            budget = CartBudget(amount = 2400.0, currency = PaymentDepositCurrency.VES),
+            summary = summary,
+            copPerUsd = 4000.0
+        )
+        assertFalse(vesExact.isExceeded)
+        assertEquals(0.0, vesExact.remainingInBudgetCurrency, 0.001)
+        assertEquals(0.0, vesExact.exceededByInBudgetCurrency, 0.001)
+
+        // EUR exceeded
+        val eurOver = UltraMath.calculateCartBudgetStatus(
+            budget = CartBudget(amount = 35.0, currency = PaymentDepositCurrency.EUR),
+            summary = summary,
+            copPerUsd = 4000.0
+        )
+        assertTrue(eurOver.isExceeded)
+        assertEquals(5.0, eurOver.exceededByInBudgetCurrency, 0.001)
+
+        // USDT within budget
+        val usdtOk = UltraMath.calculateCartBudgetStatus(
+            budget = CartBudget(amount = 50.0, currency = PaymentDepositCurrency.USDT),
+            summary = summary,
+            copPerUsd = 4000.0
+        )
+        assertFalse(usdtOk.isExceeded)
+        assertEquals(8.0, usdtOk.remainingInBudgetCurrency, 0.001)
+
+        // COP exceeded: $48 * 4000 = 192,000 COP vs 150,000 COP budget -> exceeded by 42,000 COP
+        val copOver = UltraMath.calculateCartBudgetStatus(
+            budget = CartBudget(amount = 150_000.0, currency = PaymentDepositCurrency.COP),
+            summary = summary,
+            copPerUsd = 4000.0
+        )
+        assertTrue(copOver.isExceeded)
+        assertEquals(192_000.0, copOver.spentInBudgetCurrency, 0.001)
+        assertEquals(42_000.0, copOver.exceededByInBudgetCurrency, 0.001)
+    }
 }
 
 

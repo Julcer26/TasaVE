@@ -99,6 +99,9 @@ fun CartTab(
     cartItems: List<CartItem>,
     applyIva: Boolean,
     applyIgtf: Boolean,
+    cartBudget: CartBudget? = null,
+    onSetBudget: (Double, PaymentDepositCurrency) -> Unit = { _, _ -> },
+    onClearBudget: () -> Unit = {},
     paymentProfiles: List<PaymentMethodProfile> = emptyList(),
     selectedProfileId: Long? = null,
     customBrandName: String = "",
@@ -139,8 +142,18 @@ fun CartTab(
     }
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<CartItem?>(null) }
     val cartFullForFree = !isUltraUser && !UltraMath.canAddCartItem(cartItems.size, isUltraUser)
+    val budgetStatus = remember(cartBudget, summary, uiState.copPerUsd) {
+        cartBudget?.let {
+            UltraMath.calculateCartBudgetStatus(
+                budget = it,
+                summary = summary,
+                copPerUsd = uiState.copPerUsd
+            )
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -224,6 +237,136 @@ fun CartTab(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+
+            // Presupuesto estimado multimoneda (gratis, nunca bloquea agregar)
+            if (budgetStatus == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDark) Color(0xFF1C1F26) else Color(0xFFF1F5F9))
+                        .border(1.dp, borderCol, RoundedCornerShape(12.dp))
+                        .clickable { showBudgetDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = EmeraldLight,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Presupuesto estimado ($, Bs., €, USDT, COP)",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Establecer presupuesto",
+                        tint = EmeraldLight,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else {
+                val barColor = when {
+                    budgetStatus.isExceeded -> Color(0xFFEF4444)
+                    budgetStatus.progressFraction >= 0.85f -> AmberUltra
+                    else -> EmeraldLight
+                }
+                val boxBg = when {
+                    budgetStatus.isExceeded -> Color(0x1AEF4444)
+                    budgetStatus.progressFraction >= 0.85f -> Color(0x1AF59E0B)
+                    else -> Color(0x1410B981)
+                }
+                val boxBorder = when {
+                    budgetStatus.isExceeded -> Color(0x66EF4444)
+                    budgetStatus.progressFraction >= 0.85f -> Color(0x55F59E0B)
+                    else -> Color(0x4410B981)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(boxBg)
+                        .border(1.dp, boxBorder, RoundedCornerShape(14.dp))
+                        .clickable { showBudgetDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (budgetStatus.isExceeded) Icons.Default.WarningAmber else Icons.Default.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = barColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Presupuesto: ${formatCartBudgetMoney(budgetStatus.budgetAmount, budgetStatus.currency)}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (budgetStatus.isExceeded) {
+                                "Superado +${formatCartBudgetMoney(budgetStatus.exceededByInBudgetCurrency, budgetStatus.currency)}"
+                            } else {
+                                "Quedan ${formatCartBudgetMoney(budgetStatus.remainingInBudgetCurrency, budgetStatus.currency)}"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = barColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isDark) Color(0x33FFFFFF) else Color(0x1F0F172A))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(budgetStatus.progressFraction)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(barColor)
+                        )
+                    }
+
+                    if (budgetStatus.isExceeded) {
+                        Text(
+                            text = "Ya superaste tu presupuesto por ${formatCartBudgetMoney(budgetStatus.exceededByInBudgetCurrency, budgetStatus.currency)}. Puedes seguir agregando o tocar aquí para ajustarlo.",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFFFCA5A5).takeIf { isDark } ?: Color(0xFFB91C1C),
+                            lineHeight = 14.sp
+                        )
+                    }
                 }
             }
 
@@ -692,6 +835,174 @@ fun CartTab(
             }
         )
     }
+
+    if (showBudgetDialog) {
+        CartBudgetDialog(
+            isDark = isDark,
+            currentBudget = cartBudget,
+            onDismiss = { showBudgetDialog = false },
+            onSave = { amount, currency ->
+                onSetBudget(amount, currency)
+                showBudgetDialog = false
+            },
+            onClear = {
+                onClearBudget()
+                showBudgetDialog = false
+            }
+        )
+    }
+}
+
+private fun formatCartBudgetMoney(amount: Double, currency: PaymentDepositCurrency): String {
+    return when (currency) {
+        PaymentDepositCurrency.USD -> "$${VeNumberFormat.formatMoney(amount)}"
+        PaymentDepositCurrency.VES -> "Bs. ${VeNumberFormat.formatMoney(amount)}"
+        PaymentDepositCurrency.EUR -> "€ ${VeNumberFormat.formatMoney(amount)}"
+        PaymentDepositCurrency.USDT -> "₮ ${VeNumberFormat.formatMoney(amount)}"
+        PaymentDepositCurrency.COP -> "COP ${VeNumberFormat.formatMoney(amount)}"
+    }
+}
+
+@Composable
+private fun CartBudgetDialog(
+    isDark: Boolean,
+    currentBudget: CartBudget?,
+    onDismiss: () -> Unit,
+    onSave: (Double, PaymentDepositCurrency) -> Unit,
+    onClear: () -> Unit
+) {
+    var selectedCurrency by remember(currentBudget) {
+        mutableStateOf(currentBudget?.currency ?: PaymentDepositCurrency.USD)
+    }
+    var amountStr by remember(currentBudget) {
+        mutableStateOf(
+            if (currentBudget != null && currentBudget.amount > 0.0) {
+                VeNumberFormat.toCanonicalFixed(currentBudget.amount, 2)
+            } else {
+                ""
+            }
+        )
+    }
+
+    val textPrimary = if (isDark) Color.White else Color(0xFF0F172A)
+    val textSecondary = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+    val dialogBg = if (isDark) Color(0xFF14161D) else Color.White
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = dialogBg,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountBalanceWallet,
+                    contentDescription = null,
+                    tint = EmeraldLight
+                )
+                Text(
+                    text = "Presupuesto del carrito",
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary,
+                    fontSize = 18.sp
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Define tu monto estimado en cualquier moneda. Verás cuánto te queda al ir agregando productos y te avisaremos si lo superas sin bloquearte.",
+                    fontSize = 12.sp,
+                    color = textSecondary,
+                    lineHeight = 17.sp
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PaymentDepositCurrency.entries.forEach { cur ->
+                        val isSelected = selectedCurrency == cur
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedCurrency = cur },
+                            shape = RoundedCornerShape(12.dp),
+                            label = {
+                                Text(
+                                    text = if (cur == PaymentDepositCurrency.COP) "🇨🇴 COP" else cur.shortLabel,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0x2610B981),
+                                selectedLabelColor = EmeraldLight
+                            )
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = amountStr,
+                    onValueChange = { raw ->
+                        val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
+                        if (filtered.count { it == '.' || it == ',' } <= 1) {
+                            amountStr = filtered
+                        }
+                    },
+                    label = { Text("Monto estimado (${selectedCurrency.displayLabel})") },
+                    placeholder = {
+                        Text(
+                            when (selectedCurrency) {
+                                PaymentDepositCurrency.USD -> "Ej. 40"
+                                PaymentDepositCurrency.VES -> "Ej. 35000"
+                                PaymentDepositCurrency.EUR -> "Ej. 35"
+                                PaymentDepositCurrency.USDT -> "Ej. 45"
+                                PaymentDepositCurrency.COP -> "Ej. 160000"
+                            }
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = amountStr.replace(',', '.').toDoubleOrNull()
+                    if (parsed != null && parsed > 0.0) {
+                        onSave(parsed, selectedCurrency)
+                    }
+                },
+                enabled = (amountStr.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Emerald,
+                    contentColor = Color.Black
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Guardar", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (currentBudget != null) {
+                    TextButton(onClick = onClear) {
+                        Text("Quitar", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar", color = textSecondary)
+                }
+            }
+        }
+    )
 }
 
 @Composable

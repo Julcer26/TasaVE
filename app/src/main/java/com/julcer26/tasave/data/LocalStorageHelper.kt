@@ -71,6 +71,8 @@ class LocalStorageHelper(context: Context) {
         private const val KEY_CART_ITEMS_JSON = "ultra_cart_items_json"
         private const val KEY_CART_IVA = "ultra_cart_iva"
         private const val KEY_CART_IGTF = "ultra_cart_igtf"
+        private const val KEY_CART_BUDGET_AMOUNT = "cart_budget_amount"
+        private const val KEY_CART_BUDGET_CURRENCY = "cart_budget_currency"
         private const val KEY_RATE_SNAPSHOTS_JSON = "ultra_rate_snapshots_json"
         private const val KEY_PM_BANK = "ultra_pm_bank"
         private const val KEY_PM_DOC = "ultra_pm_doc"
@@ -367,6 +369,30 @@ class LocalStorageHelper(context: Context) {
     fun isCartIgtfEnabled(): Boolean = prefs.getBoolean(KEY_CART_IGTF, false)
     fun setCartIgtfEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CART_IGTF, enabled).apply()
+    }
+
+    fun getCartBudget(): com.julcer26.tasave.ultra.CartBudget? {
+        val rawAmount = prefs.getString(KEY_CART_BUDGET_AMOUNT, null)?.toDoubleOrNull() ?: return null
+        if (!rawAmount.isFinite() || rawAmount <= 0.0) return null
+        val curName = prefs.getString(KEY_CART_BUDGET_CURRENCY, null)
+        val currency = runCatching {
+            com.julcer26.tasave.ultra.PaymentDepositCurrency.valueOf(curName ?: "USD")
+        }.getOrDefault(com.julcer26.tasave.ultra.PaymentDepositCurrency.USD)
+        return com.julcer26.tasave.ultra.CartBudget(amount = rawAmount, currency = currency)
+    }
+
+    fun saveCartBudget(budget: com.julcer26.tasave.ultra.CartBudget?) {
+        if (budget == null || !budget.amount.isFinite() || budget.amount <= 0.0) {
+            prefs.edit()
+                .remove(KEY_CART_BUDGET_AMOUNT)
+                .remove(KEY_CART_BUDGET_CURRENCY)
+                .apply()
+        } else {
+            prefs.edit()
+                .putString(KEY_CART_BUDGET_AMOUNT, budget.amount.toString())
+                .putString(KEY_CART_BUDGET_CURRENCY, budget.currency.name)
+                .apply()
+        }
     }
 
     // --- Rate Snapshots for Local Chart ---

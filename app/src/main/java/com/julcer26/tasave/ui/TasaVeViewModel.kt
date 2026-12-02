@@ -106,6 +106,9 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
     private val _cartIgtfEnabled = MutableStateFlow(localStorageHelper.isCartIgtfEnabled())
     val cartIgtfEnabled: StateFlow<Boolean> = _cartIgtfEnabled.asStateFlow()
 
+    private val _cartBudget = MutableStateFlow(localStorageHelper.getCartBudget())
+    val cartBudget: StateFlow<com.julcer26.tasave.ultra.CartBudget?> = _cartBudget.asStateFlow()
+
     // Market / Brecha Snapshots
     private val _rateSnapshots = MutableStateFlow(localStorageHelper.getRateSnapshots())
     val rateSnapshots: StateFlow<List<RateSnapshot>> = _rateSnapshots.asStateFlow()
@@ -614,6 +617,21 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         _cartIgtfEnabled.value = next
         localStorageHelper.setCartIgtfEnabled(next)
         return true
+    }
+
+    fun setCartBudget(amount: Double, currency: com.julcer26.tasave.ultra.PaymentDepositCurrency) {
+        val next = if (amount.isFinite() && amount > 0.0) {
+            com.julcer26.tasave.ultra.CartBudget(amount = amount, currency = currency)
+        } else {
+            null
+        }
+        _cartBudget.value = next
+        localStorageHelper.saveCartBudget(next)
+    }
+
+    fun clearCartBudget() {
+        _cartBudget.value = null
+        localStorageHelper.saveCartBudget(null)
     }
 
     // --- Payment Profiles (Free: 1 profile; Ultra: unlimited) ---
