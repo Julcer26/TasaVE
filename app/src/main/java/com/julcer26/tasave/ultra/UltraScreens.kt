@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -2186,8 +2187,8 @@ fun MarketTab(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ReceiptLong,
-                            contentDescription = "Leer Pago Móvil",
+                            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                            contentDescription = "Lector Pago Móvil",
                             tint = AmberUltra,
                             modifier = Modifier.size(22.dp)
                         )
@@ -2201,10 +2202,13 @@ fun MarketTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Leer captura de Pago Móvil",
+                                text = "Lector Pago Móvil",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = textPrimary
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Box(
                                 modifier = Modifier
@@ -2216,15 +2220,17 @@ fun MarketTab(
                                     text = "ULTRA",
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = AmberUltra
+                                    color = AmberUltra,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                         Text(
-                            text = "Elige una captura o compártela desde WhatsApp (⋮ → Compartir)",
-                            fontSize = 11.5.sp,
+                            text = "Lee montos en Bs. desde galería o WhatsApp",
+                            fontSize = 12.sp,
                             color = textSecondary,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -2293,7 +2299,10 @@ fun MarketTab(
                                 text = "Notificación flotante",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = textPrimary
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Box(
                                 modifier = Modifier
@@ -2305,7 +2314,9 @@ fun MarketTab(
                                     text = "ULTRA",
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = AmberUltra
+                                    color = AmberUltra,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -2388,7 +2399,10 @@ fun MarketTab(
                                 text = "Aviso nueva tasa BCV",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = textPrimary
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Box(
                                 modifier = Modifier
@@ -2400,7 +2414,9 @@ fun MarketTab(
                                     text = "ULTRA",
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = AmberUltra
+                                    color = AmberUltra,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }

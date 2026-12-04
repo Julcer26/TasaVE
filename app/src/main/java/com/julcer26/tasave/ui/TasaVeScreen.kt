@@ -884,11 +884,22 @@ fun TasaVeScreen(
                             )
                         },
                         shape = RoundedCornerShape(14.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = if (isDark) Color(0x1A10B981) else Color(0x14059669),
+                            labelColor = if (isDark) Color(0xFF34D399) else Color(0xFF047857),
+                            iconColor = if (isDark) Color(0xFF34D399) else Color(0xFF047857)
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = Color(0x4D10B981),
+                            borderWidth = 1.dp
+                        ),
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = "Compartir tasas",
-                                tint = Color(0xFF10B981),
+                                tint = if (isDark) Color(0xFF34D399) else Color(0xFF047857),
                                 modifier = Modifier.size(14.dp)
                             )
                         },
@@ -897,7 +908,8 @@ fun TasaVeScreen(
                                 text = "Compartir tasas",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF10B981)
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     )
