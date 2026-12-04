@@ -644,6 +644,12 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         localStorageHelper.saveCartBudget(null)
     }
 
+    fun hasSeenV14TrialPaywall(): Boolean = localStorageHelper.hasSeenV14TrialPaywall()
+
+    fun markV14TrialPaywallShown() {
+        localStorageHelper.markV14TrialPaywallShown()
+    }
+
     // --- Payment Profiles (Free: 1 profile; Ultra: unlimited) ---
     fun savePaymentProfile(profile: PaymentMethodProfile): Boolean {
         val current = _paymentProfiles.value.toMutableList()

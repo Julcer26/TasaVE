@@ -167,6 +167,17 @@ fun TasaVeScreen(
         AnalyticsTracker.syncUserProperties(context, isUltra = isUltraUser, isDark = isDark)
     }
 
+    // One-time welcome trial paywall on first launch after updating (Free users only, shown once ever)
+    LaunchedEffect(isUltraUser) {
+        if (!isUltraUser && !viewModel.hasSeenV14TrialPaywall() && widgetAction == null) {
+            kotlinx.coroutines.delay(1100L)
+            if (!isUltraUser && !showPlansDialog) {
+                viewModel.markV14TrialPaywallShown()
+                openPaywall("v14_welcome_trial")
+            }
+        }
+    }
+
     LaunchedEffect(showPlansDialog) {
         if (showPlansDialog) {
             AnalyticsTracker.logPlansOpened(context, isUltra = isUltraUser, triggerSource = paywallTriggerSource)
@@ -883,7 +894,7 @@ fun TasaVeScreen(
                         },
                         label = {
                             Text(
-                                text = "Tasa PNG",
+                                text = "Compartir tasas",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF10B981)

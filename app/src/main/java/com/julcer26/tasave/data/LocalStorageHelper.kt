@@ -66,6 +66,7 @@ class LocalStorageHelper(context: Context) {
         private const val KEY_LAST_ALERTED_BCV_DATE_ISO = "last_alerted_bcv_date_iso"
         private const val KEY_DISMISSED_WHATSAPP_TIP = "dismissed_whatsapp_tip"
         private const val KEY_DISMISSED_WIDGET_TIP = "dismissed_widget_tip"
+        private const val KEY_V14_TRIAL_PAYWALL_SHOWN = "v14_trial_paywall_shown"
 
         // Ultra local persistence keys
         private const val KEY_CART_ITEMS_JSON = "ultra_cart_items_json"
@@ -411,6 +412,12 @@ class LocalStorageHelper(context: Context) {
             .putString(KEY_SUDEBAN_CALENDAR_JSON, json)
             .putLong(KEY_SUDEBAN_CALENDAR_TS, System.currentTimeMillis())
             .apply()
+    }
+
+    fun hasSeenV14TrialPaywall(): Boolean = prefs.getBoolean(KEY_V14_TRIAL_PAYWALL_SHOWN, false)
+
+    fun markV14TrialPaywallShown() {
+        prefs.edit().putBoolean(KEY_V14_TRIAL_PAYWALL_SHOWN, true).apply()
     }
 
     // --- Rate Snapshots for Local Chart ---

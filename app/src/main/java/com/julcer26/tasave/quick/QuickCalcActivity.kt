@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -526,6 +528,9 @@ private fun QuickCalcOverlayContent(
         "${it.type.label}$aliasPart"
     } ?: "Pago Móvil"
 
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -539,6 +544,7 @@ private fun QuickCalcOverlayContent(
     ) {
         Surface(
             modifier = Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(kotlin.math.round(offsetX).toInt(), kotlin.math.round(offsetY).toInt()) }
                 .fillMaxWidth()
                 .widthIn(max = 380.dp)
                 .clickable(
@@ -553,12 +559,43 @@ private fun QuickCalcOverlayContent(
             shadowElevation = 14.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Row 1: Compact Header (Title + Tier + BCV Hoy/Mañana + Paste + Open App + Close)
+                // Subtle top drag handle so the user can move the floating calculator anywhere on screen
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                offsetX += dragAmount.x
+                                offsetY += dragAmount.y
+                            }
+                        }
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(textSecondary.copy(alpha = 0.45f))
+                    )
+                }
+
+                // Row 1: Compact Header (also draggable to move window freely)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                offsetX += dragAmount.x
+                                offsetY += dragAmount.y
+                            }
+                        },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {

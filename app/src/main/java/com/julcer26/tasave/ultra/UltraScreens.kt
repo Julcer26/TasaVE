@@ -2134,6 +2134,115 @@ fun MarketTab(
                         }
                     }
                 }
+
+                // 1-tap Pago Móvil Receipt OCR Picker (Ultra) — avoids downloading + going to gallery manually
+                val receiptPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.PickVisualMedia()
+                ) { pickedUri ->
+                    if (pickedUri != null) {
+                        val readIntent = Intent(context, com.julcer26.tasave.quick.QuickCalcActivity::class.java).apply {
+                            action = Intent.ACTION_SEND
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_STREAM, pickedUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching { context.startActivity(readIntent) }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
+                        .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+                        .clickable {
+                            if (!isUltraUser) {
+                                Toast.makeText(
+                                    context,
+                                    "El Lector de Pago Móvil es exclusivo de Tasa VE Ultra.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                (onOpenPlansWithTrigger?.invoke("receipt_ocr_lock") ?: onOpenPlans())
+                            } else {
+                                onTrackUtilTool("receipt_ocr")
+                                receiptPickerLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(AmberUltra.copy(alpha = 0.15f))
+                            .border(1.dp, AmberUltra.copy(alpha = 0.30f), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ReceiptLong,
+                            contentDescription = "Leer Pago Móvil",
+                            tint = AmberUltra,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Leer captura de Pago Móvil",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x26F59E0B))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "ULTRA",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = AmberUltra
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Elige una captura o compártela desde WhatsApp (⋮ → Compartir)",
+                            fontSize = 11.5.sp,
+                            color = textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(surfaceMuted),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Abrir",
+                            tint = AmberUltra,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
 
             // 3. ACCESO RÁPIDO — Notificación flotante (Ultra all-in-one)
@@ -2242,114 +2351,6 @@ fun MarketTab(
                 }
 
                 // Alerta local: Nueva tasa BCV mañana publicada (Ultra opt-in)
-                // Floating Draggable Bubble 2.0 (Ultra — coexists with Notificación flotante)
-                var bubbleRunning by remember {
-                    mutableStateOf(com.julcer26.tasave.quick.FloatingBubbleService.isRunning)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(cardBg)
-                        .border(1.dp, borderCol, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Emerald.copy(alpha = 0.14f))
-                            .border(1.dp, Emerald.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.OpenInNew,
-                            contentDescription = null,
-                            tint = EmeraldLight,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "Burbuja flotante",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0x26F59E0B))
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = "ULTRA",
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = AmberUltra
-                                )
-                            }
-                        }
-                        Text(
-                            text = "Botón movible sobre Instagram, fotos, PDF o WhatsApp para convertir al toque.",
-                            fontSize = 11.5.sp,
-                            color = textSecondary,
-                            lineHeight = 15.sp
-                        )
-                    }
-                    Switch(
-                        checked = isUltraUser && bubbleRunning,
-                        onCheckedChange = { enable ->
-                            if (!isUltraUser) {
-                                Toast.makeText(
-                                    context,
-                                    "La Burbuja flotante es exclusiva de Tasa VE Ultra.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                (onOpenPlansWithTrigger?.invoke("floating_bubble_lock") ?: onOpenPlans())
-                            } else if (enable) {
-                                if (!com.julcer26.tasave.quick.FloatingBubbleService.canDrawOverlay(context)) {
-                                    Toast.makeText(
-                                        context,
-                                        "Permite 'Mostrar sobre otras apps' para Tasa VE y vuelve a activar el interruptor.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    runCatching {
-                                        val intent = Intent(
-                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                        context.startActivity(intent)
-                                    }
-                                    bubbleRunning = false
-                                } else {
-                                    bubbleRunning = com.julcer26.tasave.quick.FloatingBubbleService.start(context)
-                                    if (bubbleRunning) {
-                                        Toast.makeText(context, "Burbuja flotante activada", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            } else {
-                                com.julcer26.tasave.quick.FloatingBubbleService.stop(context)
-                                bubbleRunning = false
-                                Toast.makeText(context, "Burbuja flotante desactivada", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = EmeraldLight
-                        )
-                    )
-                }
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4413,6 +4414,10 @@ fun PlansComparisonDialog(
             "Convierte sin salir de tus chats" to "Notificación flotante, calculadora rápida y Widget Ultra"
         "bcv_alert_lock" ->
             "Entérate primero de la tasa BCV" to "Aviso puntual cuando publiquen la tasa de mañana + cero anuncios"
+        "receipt_ocr_lock" ->
+            "Lee capturas de Pago Móvil en 2 seg" to "Detecta el monto en Bs., referencia y equivalente en $ BCV y USDT"
+        "v14_welcome_trial" ->
+            "Prueba Tasa VE Ultra 7 días gratis" to "Cero anuncios, lector de Pago Móvil, carrito ilimitado y alertas BCV"
         else ->
             "Tasa VE Ultra" to "Cero publicidad y todas las funciones ilimitadas"
     }

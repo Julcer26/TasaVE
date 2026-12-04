@@ -1165,8 +1165,9 @@ object ShareCardGenerator {
     }
 
     /**
-     * Generates a clean, WhatsApp-Status-ready PNG card displaying the daily rates
-     * (USD BCV, EUR BCV, USDT) with date and subtle branding (or custom business brand for Ultra).
+     * Generates a clean, editorial fintech PNG card displaying the daily rates
+     * (USD BCV, EUR BCV, USDT) with official logo, spread indicator, and date.
+     * Shares image-only (no extra text caption).
      */
     fun shareDailyRatesCard(
         context: Context,
@@ -1181,104 +1182,205 @@ object ShareCardGenerator {
     ) {
         runCatching {
             val width = 1080
-            val height = 1080
+            val height = 1180
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
 
-            val bgTop = if (isDark) Color.parseColor("#071018") else Color.parseColor("#F4FAF7")
-            val bgBottom = if (isDark) Color.parseColor("#0C1824") else Color.parseColor("#E8F5EE")
-            val cardBg = if (isDark) Color.parseColor("#131D29") else Color.WHITE
+            val bgTop = if (isDark) Color.parseColor("#060B12") else Color.parseColor("#F4FAF7")
+            val bgBottom = if (isDark) Color.parseColor("#0D1926") else Color.parseColor("#E3F3EB")
+            val cardBg = if (isDark) Color.parseColor("#111B27") else Color.WHITE
+            val pillBg = if (isDark) Color.parseColor("#182636") else Color.parseColor("#E2F2EA")
             val textPrimary = if (isDark) Color.WHITE else Color.parseColor("#0F172A")
             val textSecondary = if (isDark) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
             val emerald = Color.parseColor("#10B981")
+            val emeraldLight = Color.parseColor("#34D399")
             val amber = Color.parseColor("#F59E0B")
             val sky = Color.parseColor("#38BDF8")
 
+            // Background gradient + subtle ambient emerald glow top-right
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), bgTop, bgBottom, Shader.TileMode.CLAMP)
             }
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-            // Header title / Brand
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.RadialGradient(
+                    width * 0.85f, 120f, 460f,
+                    Color.argb(if (isDark) 52 else 36, 16, 185, 129),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
+
+            // Top Brand Header with official vector icon (or custom Ultra logo)
+            val logoBoxRect = RectF(76f, 72f, 172f, 168f)
+            val logoBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (isDark) Color.parseColor("#111E2D") else Color.WHITE }
+            val logoBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                color = Color.argb(120, 16, 185, 129)
+            }
+            canvas.drawRoundRect(logoBoxRect, 26f, 26f, logoBoxPaint)
+            canvas.drawRoundRect(logoBoxRect, 26f, 26f, logoBorderPaint)
+
+            val customLogo = if (isUltra) getCustomBrandLogoFile(context)?.let {
+                runCatching { BitmapFactory.decodeFile(it.absolutePath) }.getOrNull()
+            } else null
+            if (customLogo != null) {
+                val dest = RectF(88f, 84f, 160f, 156f)
+                val clipPath = Path().apply { addRoundRect(dest, 18f, 18f, Path.Direction.CW) }
+                canvas.save()
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(customLogo, null, dest, Paint(Paint.ANTI_ALIAS_FLAG))
+                canvas.restore()
+                customLogo.recycle()
+            } else {
+                ContextCompat.getDrawable(context, R.drawable.ic_brand_mark)?.let { dr ->
+                    dr.setBounds(90, 86, 158, 154)
+                    dr.draw(canvas)
+                }
+            }
+
             val headerTitle = if (isUltra && customBrandName.isNotBlank()) customBrandName.trim() else "Tasa VE"
             val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textPrimary
-                textSize = 54f
+                textSize = 48f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (isTomorrowPreview) amber else emerald
-                textSize = 30f
+                color = if (isTomorrowPreview) amber else emeraldLight
+                textSize = 24f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
-            canvas.drawText(headerTitle, 84f, 124f, titlePaint)
-            val subtitleText = if (isTomorrowPreview) "TASAS PRÓXIMO DÍA HÁBIL • $dateLabel" else "TASAS DEL DÍA • $dateLabel"
-            canvas.drawText(subtitleText, 84f, 174f, subPaint)
+            canvas.drawText(headerTitle, 196f, 118f, titlePaint)
+            canvas.drawText(
+                if (isTomorrowPreview) "TASAS PRÓXIMO DÍA HÁBIL" else "TASAS DEL DÍA • VENEZUELA",
+                196f,
+                156f,
+                subPaint
+            )
 
-            // 3 Rate Cards
-            data class RowSpec(val title: String, val tag: String, val value: String, val accent: Int)
+            // Date pill on top right
+            val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textPrimary
+                textSize = 24f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val dateTextW = datePaint.measureText(dateLabel)
+            val pillW = (dateTextW + 44f).coerceAtLeast(160f)
+            val pillRect = RectF(width - 76f - pillW, 92f, width - 76f, 150f)
+            canvas.drawRoundRect(pillRect, 29f, 29f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillBg })
+            canvas.drawRoundRect(pillRect, 29f, 29f, logoBorderPaint)
+            canvas.drawText(dateLabel, pillRect.centerX() - dateTextW / 2f, 130f, datePaint)
+
+            // 3 Premium Rate Cards
+            data class RowSpec(val symbol: String, val title: String, val tag: String, val value: String, val accent: Int)
             val rows = listOf(
-                RowSpec("Dólar BCV", "OFICIAL", "Bs. ${VeNumberFormat.formatRate(usdBcv, 4)}", emerald),
-                RowSpec("Euro BCV", "OFICIAL", "Bs. ${VeNumberFormat.formatRate(eurBcv, 4)}", sky),
-                RowSpec("USDT Referencia", "MERCADO", "Bs. ${VeNumberFormat.formatRate(usdt, 2)}", amber)
+                RowSpec("$", "Dólar BCV", "OFICIAL BCV", "Bs. ${VeNumberFormat.formatRate(usdBcv, 4)}", emerald),
+                RowSpec("€", "Euro BCV", "OFICIAL BCV", "Bs. ${VeNumberFormat.formatRate(eurBcv, 4)}", sky),
+                RowSpec("₮", "USDT", "REFERENCIA", "Bs. ${VeNumberFormat.formatRate(usdt, 2)}", amber)
             )
 
             val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cardBg }
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 3f
+                strokeWidth = 2.5f
+            }
+            val symPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 46f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textSecondary
-                textSize = 30f
+                textSize = 28f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textPrimary
-                textSize = 62f
+                textSize = 68f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 22f
+                textSize = 20f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
 
-            var topY = 236f
+            var topY = 224f
             rows.forEach { row ->
-                val rect = RectF(84f, topY, width - 84f, topY + 214f)
-                canvas.drawRoundRect(rect, 34f, 34f, cardPaint)
-                borderPaint.color = Color.argb(90, Color.red(row.accent), Color.green(row.accent), Color.blue(row.accent))
-                canvas.drawRoundRect(rect, 34f, 34f, borderPaint)
+                val rect = RectF(76f, topY, width - 76f, topY + 236f)
+                canvas.drawRoundRect(rect, 38f, 38f, cardPaint)
+                borderPaint.color = Color.argb(95, Color.red(row.accent), Color.green(row.accent), Color.blue(row.accent))
+                canvas.drawRoundRect(rect, 38f, 38f, borderPaint)
 
-                // Accent left bar
-                val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = row.accent }
-                canvas.drawRoundRect(RectF(84f, topY + 34f, 98f, topY + 180f), 8f, 8f, accentPaint)
+                // Circular currency emblem on left
+                val cx = 156f
+                val cy = topY + 118f
+                canvas.drawCircle(
+                    cx, cy, 46f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(38, Color.red(row.accent), Color.green(row.accent), Color.blue(row.accent))
+                    }
+                )
+                symPaint.color = row.accent
+                canvas.drawText(row.symbol, cx, cy + 16f, symPaint)
 
-                canvas.drawText(row.title, 134f, topY + 76f, labelPaint)
+                canvas.drawText(row.title, 232f, topY + 78f, labelPaint)
+
+                // Tag pill top-right inside card
                 tagPaint.color = row.accent
-                canvas.drawText(row.tag, width - 134f - tagPaint.measureText(row.tag), topY + 72f, tagPaint)
+                val tw = tagPaint.measureText(row.tag)
+                val tRect = RectF(width - 116f - tw - 28f, topY + 46f, width - 116f, topY + 86f)
+                canvas.drawRoundRect(
+                    tRect, 20f, 20f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(30, Color.red(row.accent), Color.green(row.accent), Color.blue(row.accent))
+                    }
+                )
+                canvas.drawText(row.tag, tRect.left + 14f, topY + 73f, tagPaint)
 
-                valPaint.textSize = 62f
-                fitTextSize(valPaint, row.value, width - 270f, minSize = 36f)
-                canvas.drawText(row.value, 134f, topY + 162f, valPaint)
-                topY += 240f
+                valPaint.textSize = 68f
+                fitTextSize(valPaint, row.value, width - 350f, minSize = 38f)
+                canvas.drawText(row.value, 232f, topY + 178f, valPaint)
+                topY += 264f
+            }
+
+            // Clean Spread Summary Strip + Discreet Footer
+            if (usdBcv > 0.0 && usdt > 0.0) {
+                val spreadPct = ((usdt - usdBcv) / usdBcv) * 100.0
+                val spreadSign = if (spreadPct >= 0) "+" else ""
+                val stripRect = RectF(76f, topY + 4f, width - 76f, topY + 74f)
+                canvas.drawRoundRect(stripRect, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillBg })
+                val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = textSecondary
+                    textSize = 24f
+                    textAlign = Paint.Align.CENTER
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                canvas.drawText(
+                    "Diferencia USDT vs. Dólar BCV:  $spreadSign${VeNumberFormat.formatMoney(spreadPct)}%",
+                    width / 2f,
+                    topY + 48f,
+                    stripPaint
+                )
             }
 
             val footPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textSecondary
-                textSize = 26f
+                textSize = 24f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val footerText = if (isUltra && customBrandName.isNotBlank()) {
                 "${customBrandName.trim()} • Tasas referenciales"
             } else {
-                "Tasa VE • tasave.net"
+                "tasave.net"
             }
-            canvas.drawText(footerText, width / 2f, height - 56f, footPaint)
+            canvas.drawText(footerText, width / 2f, height - 34f, footPaint)
 
-            val caption = "Tasas del día ($dateLabel): USD BCV Bs. ${VeNumberFormat.formatRate(usdBcv, 4)} • EUR BCV Bs. ${VeNumberFormat.formatRate(eurBcv, 4)} • USDT Bs. ${VeNumberFormat.formatRate(usdt, 2)}"
-            shareBitmap(context, bitmap, caption)
+            // Share image ONLY — zero extra text caption
+            shareBitmap(context, bitmap, caption = "")
         }.onFailure {
             Toast.makeText(context, "No se pudo generar la tarjeta de tasas", Toast.LENGTH_SHORT).show()
         }
@@ -1299,9 +1401,11 @@ object ShareCardGenerator {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, caption)
+            if (caption.isNotBlank()) {
+                putExtra(Intent.EXTRA_TEXT, caption)
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Compartir tarjeta Tasa VE"))
+        context.startActivity(Intent.createChooser(intent, "Compartir tasas"))
     }
 }
