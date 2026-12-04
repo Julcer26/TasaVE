@@ -2061,12 +2061,12 @@ fun MarketTab(
                     Triple(
                         UtilTool.COMPARE,
                         Icons.AutoMirrored.Filled.CompareArrows,
-                        Pair(EmeraldLight, "Compara USDT a Bs. vs efectivo o Zelle")
+                        Pair(EmeraldLight, "Compara si te conviene pagar en Bs. vendiendo USDT, efectivo o Zelle.")
                     ),
                     Triple(
                         UtilTool.SPLIT,
                         Icons.Default.Group,
-                        Pair(PurpleZelle, "Reparte la cuenta y comparte la imagen")
+                        Pair(PurpleZelle, "Reparte la cuenta entre amigos y comparte la imagen resumen.")
                     )
                 )
 
@@ -2103,7 +2103,7 @@ fun MarketTab(
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = tool.title,
@@ -2113,10 +2113,9 @@ fun MarketTab(
                             )
                             Text(
                                 text = desc,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 color = textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                lineHeight = 15.sp
                             )
                         }
                         Box(
@@ -2135,22 +2134,34 @@ fun MarketTab(
                         }
                     }
                 }
+            }
 
-                // 1-tap Pago Móvil Receipt OCR Picker (Ultra) — avoids downloading + going to gallery manually
-                val receiptPickerLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.PickVisualMedia()
-                ) { pickedUri ->
-                    if (pickedUri != null) {
-                        val readIntent = Intent(context, com.julcer26.tasave.quick.QuickCalcActivity::class.java).apply {
-                            action = Intent.ACTION_SEND
-                            type = "image/*"
-                            putExtra(Intent.EXTRA_STREAM, pickedUri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        runCatching { context.startActivity(readIntent) }
+            // 3. ACCESO RÁPIDO — Lector Pago Móvil, Notificación flotante y Aviso BCV (Ultra)
+            val receiptPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.PickVisualMedia()
+            ) { pickedUri ->
+                if (pickedUri != null) {
+                    val readIntent = Intent(context, com.julcer26.tasave.quick.QuickCalcActivity::class.java).apply {
+                        action = Intent.ACTION_SEND
+                        type = "image/*"
+                        putExtra(Intent.EXTRA_STREAM, pickedUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
+                    runCatching { context.startActivity(readIntent) }
                 }
+            }
 
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "ACCESO RÁPIDO",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = EmeraldLight,
+                    letterSpacing = 0.9.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                // Lector de capturas Pago Móvil (1 toque desde galería o compartir desde WhatsApp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2176,26 +2187,26 @@ fun MarketTab(
                         }
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(AmberUltra.copy(alpha = 0.15f))
-                            .border(1.dp, AmberUltra.copy(alpha = 0.30f), RoundedCornerShape(14.dp)),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AmberUltra.copy(alpha = 0.14f))
+                            .border(1.dp, AmberUltra.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
                             contentDescription = "Lector Pago Móvil",
                             tint = AmberUltra,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2203,7 +2214,7 @@ fun MarketTab(
                         ) {
                             Text(
                                 text = "Lector Pago Móvil",
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = textPrimary,
                                 maxLines = 1,
@@ -2227,11 +2238,10 @@ fun MarketTab(
                             }
                         }
                         Text(
-                            text = "Lee montos en Bs. desde galería o WhatsApp",
-                            fontSize = 12.sp,
+                            text = "Elige una captura o compártela desde WhatsApp para convertir el monto en Bs. al instante.",
+                            fontSize = 11.5.sp,
                             color = textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            lineHeight = 15.sp
                         )
                     }
                     Box(
@@ -2249,18 +2259,6 @@ fun MarketTab(
                         )
                     }
                 }
-            }
-
-            // 3. ACCESO RÁPIDO — Notificación flotante (Ultra all-in-one)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "ACCESO RÁPIDO",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = EmeraldLight,
-                    letterSpacing = 0.9.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
 
                 Row(
                     modifier = Modifier
