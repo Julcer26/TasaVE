@@ -170,7 +170,7 @@ fun TasaVeScreen(
     // One-time welcome trial paywall on first launch after updating (Free users only, shown once ever)
     LaunchedEffect(isUltraUser) {
         if (!isUltraUser && !viewModel.hasSeenV14TrialPaywall() && widgetAction == null) {
-            kotlinx.coroutines.delay(1100L)
+            kotlinx.coroutines.delay(1800L)
             if (!isUltraUser && !showPlansDialog) {
                 viewModel.markV14TrialPaywallShown()
                 openPaywall("v14_welcome_trial")

@@ -282,12 +282,8 @@ class QuickCalcActivity : ComponentActivity() {
                             closeOverlay()
                         },
                         onOpenPlans = {
-                            startActivity(
-                                Intent(this, MainActivity::class.java).apply {
-                                    action = ACTION_OPEN_PLANS
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                                }
-                            )
+                            AnalyticsTracker.logAction(this, "receipt_ocr_upgrade_click")
+                            openMainApp(openPlans = true)
                             closeOverlay(preserveCallerTask = false)
                         },
                         onDismiss = { closeOverlay() }

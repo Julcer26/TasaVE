@@ -4431,7 +4431,11 @@ fun PlansComparisonDialog(
         "receipt_ocr_lock" ->
             "Lee capturas de Pago Móvil en 2 seg" to "Detecta el monto en Bs., referencia y equivalente en $ BCV y USDT"
         "v14_welcome_trial" ->
-            "Prueba Tasa VE Ultra 7 días gratis" to "Cero anuncios, lector de Pago Móvil, carrito ilimitado y alertas BCV"
+            if (hasMonthlyFreeTrial || hasYearlyFreeTrial) {
+                "Prueba Tasa VE Ultra 7 días gratis" to "Cero anuncios, lector de Pago Móvil, carrito ilimitado y alertas BCV"
+            } else {
+                "Descubre lo nuevo de Tasa VE Ultra" to "Cero anuncios, lector de Pago Móvil, carrito ilimitado y alertas BCV"
+            }
         else ->
             "Tasa VE Ultra" to "Cero publicidad y todas las funciones ilimitadas"
     }
@@ -4519,7 +4523,7 @@ fun PlansComparisonDialog(
                                     .clickable {
                                         selectedYearly = false
                                         com.julcer26.tasave.analytics.AnalyticsTracker.logPaywallPlanSelected(
-                                            context, "monthly", false
+                                            context, "monthly", hasMonthlyFreeTrial
                                         )
                                     }
                                     .padding(10.dp),
@@ -4659,6 +4663,7 @@ fun PlansComparisonDialog(
                         listOf("Carrito inteligente + IVA/IGTF", "5 prod.", "∞ + IVA/IGTF"),
                         listOf("Perfiles bancarios + tu logo", "1 perfil", "∞ + Logo"),
                         listOf("Notificación flotante y Widget Ultra", "—", "✓"),
+                        listOf("Lector de capturas Pago Móvil (OCR)", "—", "✓"),
                         listOf("Aviso puntual nueva tasa BCV mañana", "—", "✓"),
                         listOf("Conversor 5 monedas, Calendario y Extras", "✓", "✓")
                     )
@@ -4685,7 +4690,11 @@ fun PlansComparisonDialog(
                 }
 
                 Text(
-                    text = "La suscripción Ultra se renueva automáticamente por el período elegido a través de Google Play salvo cancelación al menos 24 h antes del vencimiento desde Google Play > Suscripciones. Reembolsos sujetos a las políticas de Google Play.",
+                    text = if (hasMonthlyFreeTrial || hasYearlyFreeTrial) {
+                        "Incluye prueba gratis para cuentas elegibles; al finalizar los 7 días se renueva automáticamente por el precio del plan elegido vía Google Play salvo cancelación previa en Google Play > Suscripciones. Reembolsos sujetos a las políticas de Google Play."
+                    } else {
+                        "La suscripción Ultra se renueva automáticamente por el período elegido a través de Google Play salvo cancelación al menos 24 h antes del vencimiento desde Google Play > Suscripciones. Reembolsos sujetos a las políticas de Google Play."
+                    },
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                     color = textSecondary.copy(alpha = 0.85f),
