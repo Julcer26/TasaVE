@@ -102,6 +102,7 @@ fun CartTab(
     cartBudget: CartBudget? = null,
     onSetBudget: (Double, PaymentDepositCurrency) -> Unit = { _, _ -> },
     onClearBudget: () -> Unit = {},
+    onToggleItemChecked: (Long) -> Unit = {},
     paymentProfiles: List<PaymentMethodProfile> = emptyList(),
     selectedProfileId: Long? = null,
     customBrandName: String = "",
@@ -741,12 +742,43 @@ fun CartTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(cardBg)
-                            .border(1.dp, borderCol, RoundedCornerShape(14.dp))
+                            .background(if (item.isChecked) cardBg.copy(alpha = 0.62f) else cardBg)
+                            .border(
+                                1.dp,
+                                if (item.isChecked) EmeraldLight.copy(alpha = 0.35f) else borderCol,
+                                RoundedCornerShape(14.dp)
+                            )
                             .clickable { editingItem = item }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Circular "En cesta" checkbox
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 10.dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (item.isChecked) Emerald else Color.Transparent
+                                )
+                                .border(
+                                    width = 1.8.dp,
+                                    color = if (item.isChecked) Emerald else textSecondary.copy(alpha = 0.55f),
+                                    shape = CircleShape
+                                )
+                                .clickable { onToggleItemChecked(item.id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (item.isChecked) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "En cesta",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -756,7 +788,8 @@ fun CartTab(
                                     text = item.name,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = textPrimary,
+                                    color = if (item.isChecked) textSecondary else textPrimary,
+                                    textDecoration = if (item.isChecked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -771,7 +804,7 @@ fun CartTab(
                             Text(
                                 text = "$${VeNumberFormat.formatMoney(item.unitPriceUsd)} c/u • Total Bs. ${VeNumberFormat.formatMoney(lineVes)}",
                                 fontSize = 11.sp,
-                                color = textSecondary
+                                color = if (item.isChecked) textSecondary.copy(alpha = 0.7f) else textSecondary
                             )
                         }
 
@@ -2209,6 +2242,114 @@ fun MarketTab(
                 }
 
                 // Alerta local: Nueva tasa BCV mañana publicada (Ultra opt-in)
+                // Floating Draggable Bubble 2.0 (Ultra — coexists with Notificación flotante)
+                var bubbleRunning by remember {
+                    mutableStateOf(com.julcer26.tasave.quick.FloatingBubbleService.isRunning)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
+                        .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Emerald.copy(alpha = 0.14f))
+                            .border(1.dp, Emerald.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.OpenInNew,
+                            contentDescription = null,
+                            tint = EmeraldLight,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Burbuja flotante",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x26F59E0B))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "ULTRA",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = AmberUltra
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Botón movible sobre Instagram, fotos, PDF o WhatsApp para convertir al toque.",
+                            fontSize = 11.5.sp,
+                            color = textSecondary,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = isUltraUser && bubbleRunning,
+                        onCheckedChange = { enable ->
+                            if (!isUltraUser) {
+                                Toast.makeText(
+                                    context,
+                                    "La Burbuja flotante es exclusiva de Tasa VE Ultra.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                (onOpenPlansWithTrigger?.invoke("floating_bubble_lock") ?: onOpenPlans())
+                            } else if (enable) {
+                                if (!com.julcer26.tasave.quick.FloatingBubbleService.canDrawOverlay(context)) {
+                                    Toast.makeText(
+                                        context,
+                                        "Permite 'Mostrar sobre otras apps' para Tasa VE y vuelve a activar el interruptor.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    runCatching {
+                                        val intent = Intent(
+                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                        context.startActivity(intent)
+                                    }
+                                    bubbleRunning = false
+                                } else {
+                                    bubbleRunning = com.julcer26.tasave.quick.FloatingBubbleService.start(context)
+                                    if (bubbleRunning) {
+                                        Toast.makeText(context, "Burbuja flotante activada", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            } else {
+                                com.julcer26.tasave.quick.FloatingBubbleService.stop(context)
+                                bubbleRunning = false
+                                Toast.makeText(context, "Burbuja flotante desactivada", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = EmeraldLight
+                        )
+                    )
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4243,6 +4384,8 @@ fun PlansComparisonDialog(
     ultraMonthlyPrice: String,
     ultraYearlyPrice: String,
     triggerSource: String = "manual",
+    hasMonthlyFreeTrial: Boolean = false,
+    monthlyTrialLabel: String? = null,
     hasYearlyFreeTrial: Boolean = false,
     yearlyTrialLabel: String? = null,
     onPurchaseUltraMonthly: () -> Unit,
@@ -4364,10 +4507,12 @@ fun PlansComparisonDialog(
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
-                                    text = "MENSUAL",
+                                    text = if (monthlyTrialLabel != null) "MENSUAL • $monthlyTrialLabel" else "MENSUAL",
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = textSecondary
+                                    color = if (monthlyTrialLabel != null) EmeraldLight else textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = ultraMonthlyPrice,
@@ -4455,6 +4600,7 @@ fun PlansComparisonDialog(
                                 text = when {
                                     selectedYearly && yearlyTrialLabel != null -> "Probar $yearlyTrialLabel ($ultraYearlyPrice)"
                                     selectedYearly -> "Activar Ultra Anual ($ultraYearlyPrice)"
+                                    !selectedYearly && monthlyTrialLabel != null -> "Probar $monthlyTrialLabel ($ultraMonthlyPrice)"
                                     else -> "Activar Ultra Mensual ($ultraMonthlyPrice)"
                                 },
                                 fontWeight = FontWeight.ExtraBold,

@@ -104,6 +104,8 @@ fun TasaVeScreen(
     val debugTier by viewModel.debugTier.collectAsStateWithLifecycle()
     val ultraMonthlyPrice by viewModel.ultraMonthlyPrice.collectAsStateWithLifecycle()
     val ultraYearlyPrice by viewModel.ultraYearlyPrice.collectAsStateWithLifecycle()
+    val hasMonthlyFreeTrial by viewModel.hasMonthlyFreeTrial.collectAsStateWithLifecycle()
+    val monthlyTrialLabel by viewModel.monthlyTrialLabel.collectAsStateWithLifecycle()
     val hasYearlyFreeTrial by viewModel.hasYearlyFreeTrial.collectAsStateWithLifecycle()
     val yearlyTrialLabel by viewModel.yearlyTrialLabel.collectAsStateWithLifecycle()
     val purchaseStatus by viewModel.purchaseStatusMessage.collectAsStateWithLifecycle()
@@ -594,6 +596,7 @@ fun TasaVeScreen(
                         cartBudget = cartBudget,
                         onSetBudget = { amount, currency -> viewModel.setCartBudget(amount, currency) },
                         onClearBudget = { viewModel.clearCartBudget() },
+                        onToggleItemChecked = { id -> viewModel.toggleCartItemChecked(id) },
                         paymentProfiles = paymentProfiles,
                         selectedProfileId = selectedPaymentProfileId,
                         customBrandName = customBrandName,
@@ -842,6 +845,48 @@ fun TasaVeScreen(
                                 text = "🇨🇴 COP",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                    )
+
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val usd = viewModel.getEffectiveUsdBcv()?.rate ?: 0.0
+                            val eur = viewModel.getEffectiveEurBcv()?.rate ?: 0.0
+                            val usdt = uiState.usdtParalelo?.rate ?: 0.0
+                            val dateLbl = if (viewModel.previewTomorrowBcv && nextDateIso != null) {
+                                TasaVeRepository.formatIsoShortDate(nextDateIso)
+                            } else {
+                                representativeDate ?: "Hoy"
+                            }
+                            ShareCardGenerator.shareDailyRatesCard(
+                                context = context,
+                                isDark = isDark,
+                                usdBcv = usd,
+                                eurBcv = eur,
+                                usdt = usdt,
+                                dateLabel = dateLbl,
+                                isTomorrowPreview = viewModel.previewTomorrowBcv && nextDateIso != null,
+                                customBrandName = customBrandName,
+                                isUltra = isUltraUser
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Compartir tasas",
+                                tint = Color(0xFF10B981),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "Tasa PNG",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF10B981)
                             )
                         }
                     )
@@ -1960,6 +2005,8 @@ fun TasaVeScreen(
             ultraMonthlyPrice = ultraMonthlyPrice,
             ultraYearlyPrice = ultraYearlyPrice,
             triggerSource = paywallTriggerSource,
+            hasMonthlyFreeTrial = hasMonthlyFreeTrial,
+            monthlyTrialLabel = monthlyTrialLabel,
             hasYearlyFreeTrial = hasYearlyFreeTrial,
             yearlyTrialLabel = yearlyTrialLabel,
             onPurchaseUltraMonthly = {

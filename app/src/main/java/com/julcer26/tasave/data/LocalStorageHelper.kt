@@ -338,7 +338,8 @@ class LocalStorageHelper(context: Context) {
                             id = obj.getLong("id"),
                             name = obj.getString("name"),
                             unitPriceUsd = obj.getDouble("unitPriceUsd"),
-                            quantity = obj.optInt("quantity", 1)
+                            quantity = obj.optInt("quantity", 1),
+                            isChecked = obj.optBoolean("isChecked", false)
                         )
                     )
                 }
@@ -357,6 +358,7 @@ class LocalStorageHelper(context: Context) {
                     put("name", item.name)
                     put("unitPriceUsd", item.unitPriceUsd)
                     put("quantity", item.quantity)
+                    put("isChecked", item.isChecked)
                 }
             )
         }

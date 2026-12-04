@@ -663,6 +663,36 @@ class UltraMathAndBillingTest {
         )
         com.julcer26.tasave.calendar.BcvCalendarHelper.clearRemoteOverridesForTest()
     }
+
+    @Test
+    fun receiptOcrParser_extractsAmountReferenceAndDateFromVenezuelanBankScreenshots() {
+        val bdvSample = """
+            Banco de Venezuela
+            Pago Móvil BDV exitoso
+            Monto: Bs. 18.527,18
+            Referencia: 004829103
+            Fecha: 03/12/2026
+            Teléfono: 0414-1234567
+        """.trimIndent()
+        val parsedBdv = com.julcer26.tasave.quick.ReceiptOcrParser.parseReceiptText(bdvSample)
+        assertNotNull(parsedBdv.amountVes)
+        assertEquals(18527.18, parsedBdv.amountVes!!, 0.001)
+        assertEquals("004829103", parsedBdv.reference)
+        assertEquals("03/12/2026", parsedBdv.dateText)
+
+        val banescoSample = """
+            Banesco PagoMóvil
+            Operación exitosa
+            4.631,80 Bs.
+            Nro. Operación: 982341
+            02-12-2026
+        """.trimIndent()
+        val parsedBanesco = com.julcer26.tasave.quick.ReceiptOcrParser.parseReceiptText(banescoSample)
+        assertNotNull(parsedBanesco.amountVes)
+        assertEquals(4631.80, parsedBanesco.amountVes!!, 0.001)
+        assertEquals("982341", parsedBanesco.reference)
+        assertEquals("02-12-2026", parsedBanesco.dateText)
+    }
 }
 
 

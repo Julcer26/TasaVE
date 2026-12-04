@@ -150,7 +150,8 @@ data class CartItem(
     val id: Long,
     val name: String,
     val unitPriceUsd: Double,
-    val quantity: Int = 1
+    val quantity: Int = 1,
+    val isChecked: Boolean = false
 )
 
 @Immutable

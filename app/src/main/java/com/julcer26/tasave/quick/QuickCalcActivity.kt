@@ -191,6 +191,17 @@ class QuickCalcActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun extractIncomingImageUri(intent: Intent?): android.net.Uri? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        if (intent.type?.startsWith("image/") != true) return null
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+    }
+
     private fun readClipboardTextSafely(): String? {
         return runCatching {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -252,6 +263,37 @@ class QuickCalcActivity : ComponentActivity() {
         val rates = storage.getAllCachedRates()
         val profiles = storage.getPaymentProfiles()
         val initialProfileIndex = storage.resolveActivePaymentProfileIndex(profiles)
+
+        val incomingImageUri = extractIncomingImageUri(intent)
+        if (incomingImageUri != null) {
+            AnalyticsTracker.logAction(this, "quick_receipt_ocr_opened")
+            setContent {
+                TasaVeTheme(darkTheme = isDark, dynamicColor = false) {
+                    ReceiptOcrOverlayContent(
+                        isDark = isDark,
+                        isUltra = isUltra,
+                        imageUri = incomingImageUri,
+                        rates = rates,
+                        onCopySummary = { summary ->
+                            copyToClipboard("Comprobante Tasa VE", summary)
+                            Toast.makeText(this, "Resumen copiado", Toast.LENGTH_SHORT).show()
+                            closeOverlay()
+                        },
+                        onOpenPlans = {
+                            startActivity(
+                                Intent(this, MainActivity::class.java).apply {
+                                    action = ACTION_OPEN_PLANS
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                }
+                            )
+                            closeOverlay(preserveCallerTask = false)
+                        },
+                        onDismiss = { closeOverlay() }
+                    )
+                }
+            }
+            return
+        }
 
         val explicitText = extractIncomingText(intent)
 
@@ -988,6 +1030,316 @@ private fun QuickCalcOverlayContent(
                             modifier = Modifier.size(15.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ReceiptOcrOverlayContent(
+    isDark: Boolean,
+    isUltra: Boolean,
+    imageUri: android.net.Uri,
+    rates: CachedRatesBundle,
+    onCopySummary: (String) -> Unit,
+    onOpenPlans: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cardBg = if (isDark) Color(0xFF11161F) else Color.White
+    val surfaceBg = if (isDark) Color(0xFF1A2230) else Color(0xFFF1F5F9)
+    val textPrimary = if (isDark) Color.White else Color(0xFF0F172A)
+    val textSecondary = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+    val borderCol = if (isDark) Color(0x3310B981) else Color(0x33059669)
+    val emerald = Color(0xFF10B981)
+    val emeraldLight = Color(0xFF34D399)
+    val amber = Color(0xFFF59E0B)
+
+    var isScanning by remember { mutableStateOf(isUltra) }
+    var parsedReceipt by remember { mutableStateOf(ParsedReceipt()) }
+    var vesInputStr by remember { mutableStateOf("") }
+    var expectedUsdStr by remember { mutableStateOf("") }
+    var scanError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(imageUri, isUltra) {
+        if (!isUltra) return@LaunchedEffect
+        isScanning = true
+        scanError = null
+        runCatching {
+            val inputImage = com.google.mlkit.vision.common.InputImage.fromFilePath(context, imageUri)
+            val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+                com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
+            )
+            recognizer.process(inputImage)
+                .addOnSuccessListener { visionText ->
+                    val parsed = ReceiptOcrParser.parseReceiptText(visionText.text)
+                    parsedReceipt = parsed
+                    if (parsed.amountVes != null) {
+                        vesInputStr = VeNumberFormat.toCanonicalFixed(parsed.amountVes, 2)
+                    } else {
+                        scanError = "No se detectó un monto claro en Bs. Puedes escribirlo manualmente."
+                    }
+                    isScanning = false
+                    recognizer.close()
+                }
+                .addOnFailureListener {
+                    scanError = "No se pudo leer la imagen. Escribe el monto en Bs. abajo."
+                    isScanning = false
+                    recognizer.close()
+                }
+        }.onFailure {
+            scanError = "No se pudo abrir la imagen compartida."
+            isScanning = false
+        }
+    }
+
+    val usdRate = rates.usdBcv.rate.takeIf { it > 0.0 } ?: 1.0
+    val eurRate = rates.eurBcv.rate.takeIf { it > 0.0 } ?: usdRate
+    val usdtRate = rates.usdtParalelo.rate.takeIf { it > 0.0 } ?: usdRate
+
+    val amountVes = VeNumberFormat.parseFlexibleDouble(vesInputStr) ?: 0.0
+    val equivUsd = if (amountVes > 0.0) amountVes / usdRate else 0.0
+    val equivEur = if (amountVes > 0.0) amountVes / eurRate else 0.0
+    val equivUsdt = if (amountVes > 0.0) amountVes / usdtRate else 0.0
+    val expectedUsd = VeNumberFormat.parseFlexibleDouble(expectedUsdStr) ?: 0.0
+    val diffUsd = equivUsd - expectedUsd
+    val diffVes = diffUsd * usdRate
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x88000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(cardBg)
+                .border(1.2.dp, borderCol, RoundedCornerShape(24.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_brand_mark),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Lector de Pago Móvil",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary
+                        )
+                        Text(
+                            text = "100% local en tu teléfono",
+                            fontSize = 10.5.sp,
+                            color = emeraldLight
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = textSecondary)
+                }
+            }
+
+            if (!isUltra) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(surfaceBg)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = amber, modifier = Modifier.size(28.dp))
+                    Text(
+                        text = "Función exclusiva de Tasa VE Ultra",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Lee automáticamente el monto en Bs. y referencia de cualquier captura de Pago Móvil y compáralo al instante en $ BCV y USDT.",
+                        fontSize = 12.sp,
+                        color = textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = onOpenPlans,
+                        colors = ButtonDefaults.buttonColors(containerColor = amber, contentColor = Color.Black),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Ver Tasa VE Ultra", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            } else if (isScanning) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 20.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(color = emeraldLight, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text("Leyendo captura de Pago Móvil...", fontSize = 13.sp, color = textPrimary)
+                }
+            } else {
+                if (parsedReceipt.reference != null || parsedReceipt.dateText != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(surfaceBg)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        parsedReceipt.reference?.let { ref ->
+                            Text("Ref: $ref", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = textPrimary)
+                        }
+                        parsedReceipt.dateText?.let { dt ->
+                            Text(dt, fontSize = 11.5.sp, color = textSecondary)
+                        }
+                    }
+                }
+
+                scanError?.let { err ->
+                    Text(err, fontSize = 11.sp, color = amber)
+                }
+
+                OutlinedTextField(
+                    value = vesInputStr,
+                    onValueChange = { raw ->
+                        VeNumberFormat.sanitizeEditableInput(raw, vesInputStr)?.let { vesInputStr = it }
+                    },
+                    visualTransformation = VenezuelanNumberVisualTransformation,
+                    label = { Text("Monto leído (Bs.)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        Triple("USD BCV", "$${VeNumberFormat.formatMoney(equivUsd)}", emeraldLight),
+                        Triple("EUR BCV", "€${VeNumberFormat.formatMoney(equivEur)}", Color(0xFF38BDF8)),
+                        Triple("USDT", "₮${VeNumberFormat.formatMoney(equivUsdt)}", amber)
+                    ).forEach { (lbl, value, col) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(surfaceBg)
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(lbl, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = textSecondary)
+                            Text(
+                                text = value,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = col,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = expectedUsdStr,
+                    onValueChange = { raw ->
+                        VeNumberFormat.sanitizeEditableInput(raw, expectedUsdStr)?.let { expectedUsdStr = it }
+                    },
+                    visualTransformation = VenezuelanNumberVisualTransformation,
+                    label = { Text("¿Cuánto era el cobro? ($ BCV, opcional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (expectedUsd > 0.0 && amountVes > 0.0) {
+                    val (statusText, statusColor) = when {
+                        kotlin.math.abs(diffUsd) <= 0.02 -> "Pagado completo ✅" to emeraldLight
+                        diffUsd < 0.0 -> "Faltan $${VeNumberFormat.formatMoney(-diffUsd)} (Bs. ${VeNumberFormat.formatMoney(-diffVes)})" to Color(0xFFEF4444)
+                        else -> "Vuelto: $${VeNumberFormat.formatMoney(diffUsd)} (Bs. ${VeNumberFormat.formatMoney(diffVes)})" to amber
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(statusColor.copy(alpha = 0.14f))
+                            .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = statusText,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = statusColor
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        val summary = buildString {
+                            appendLine("Comprobante leído: Bs. ${VeNumberFormat.formatMoney(amountVes)}")
+                            appendLine("Equivalente: $${VeNumberFormat.formatMoney(equivUsd)} BCV • ₮${VeNumberFormat.formatMoney(equivUsdt)} USDT")
+                            parsedReceipt.reference?.let { appendLine("Ref: $it") }
+                            if (expectedUsd > 0.0) {
+                                when {
+                                    kotlin.math.abs(diffUsd) <= 0.02 -> append("Estado: Pagado completo ✅")
+                                    diffUsd < 0.0 -> append("Faltan: $${VeNumberFormat.formatMoney(-diffUsd)} / Bs. ${VeNumberFormat.formatMoney(-diffVes)}")
+                                    else -> append("Vuelto: $${VeNumberFormat.formatMoney(diffUsd)} / Bs. ${VeNumberFormat.formatMoney(diffVes)}")
+                                }
+                            }
+                        }.trim()
+                        onCopySummary(summary)
+                    },
+                    enabled = amountVes > 0.0,
+                    colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = Color.Black),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Copiar resumen", fontWeight = FontWeight.ExtraBold)
                 }
             }
         }

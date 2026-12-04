@@ -79,6 +79,12 @@ class BillingManager(
     private val _ultraYearlyPrice = MutableStateFlow("$7.99 / año")
     val ultraYearlyPrice: StateFlow<String> = _ultraYearlyPrice.asStateFlow()
 
+    private val _hasMonthlyFreeTrial = MutableStateFlow(false)
+    val hasMonthlyFreeTrial: StateFlow<Boolean> = _hasMonthlyFreeTrial.asStateFlow()
+
+    private val _monthlyTrialLabel = MutableStateFlow<String?>(null)
+    val monthlyTrialLabel: StateFlow<String?> = _monthlyTrialLabel.asStateFlow()
+
     private val _hasYearlyFreeTrial = MutableStateFlow(false)
     val hasYearlyFreeTrial: StateFlow<Boolean> = _hasYearlyFreeTrial.asStateFlow()
 
@@ -189,6 +195,9 @@ class BillingManager(
                         PRODUCT_ID_ULTRA_MONTHLY -> {
                             ultraMonthlyDetails = details
                             if (offerPrice != null) _ultraMonthlyPrice.value = "$offerPrice / mes"
+                            val trial = extractTrialLabel(bestOffer)
+                            _hasMonthlyFreeTrial.value = trial != null
+                            _monthlyTrialLabel.value = trial
                         }
                         PRODUCT_ID_ULTRA_YEARLY -> {
                             ultraYearlyDetails = details

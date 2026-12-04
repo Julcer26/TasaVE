@@ -60,6 +60,8 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
     val debugTier: StateFlow<UserTier> = billingManager.debugTier
     val ultraMonthlyPrice: StateFlow<String> = billingManager.ultraMonthlyPrice
     val ultraYearlyPrice: StateFlow<String> = billingManager.ultraYearlyPrice
+    val hasMonthlyFreeTrial: StateFlow<Boolean> = billingManager.hasMonthlyFreeTrial
+    val monthlyTrialLabel: StateFlow<String?> = billingManager.monthlyTrialLabel
     val hasYearlyFreeTrial: StateFlow<Boolean> = billingManager.hasYearlyFreeTrial
     val yearlyTrialLabel: StateFlow<String?> = billingManager.yearlyTrialLabel
     val purchaseStatusMessage: StateFlow<String?> = billingManager.purchaseStatusMessage
@@ -594,6 +596,14 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeCartItem(id: Long) {
         val nextList = _cartItems.value.filterNot { it.id == id }
+        _cartItems.value = nextList
+        localStorageHelper.saveCartItems(nextList)
+    }
+
+    fun toggleCartItemChecked(id: Long) {
+        val nextList = _cartItems.value.map { item ->
+            if (item.id == id) item.copy(isChecked = !item.isChecked) else item
+        }
         _cartItems.value = nextList
         localStorageHelper.saveCartItems(nextList)
     }

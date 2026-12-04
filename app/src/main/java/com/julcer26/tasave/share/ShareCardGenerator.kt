@@ -1164,6 +1164,126 @@ object ShareCardGenerator {
         }
     }
 
+    /**
+     * Generates a clean, WhatsApp-Status-ready PNG card displaying the daily rates
+     * (USD BCV, EUR BCV, USDT) with date and subtle branding (or custom business brand for Ultra).
+     */
+    fun shareDailyRatesCard(
+        context: Context,
+        isDark: Boolean,
+        usdBcv: Double,
+        eurBcv: Double,
+        usdt: Double,
+        dateLabel: String,
+        isTomorrowPreview: Boolean = false,
+        customBrandName: String = "",
+        isUltra: Boolean = false
+    ) {
+        runCatching {
+            val width = 1080
+            val height = 1080
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+
+            val bgTop = if (isDark) Color.parseColor("#071018") else Color.parseColor("#F4FAF7")
+            val bgBottom = if (isDark) Color.parseColor("#0C1824") else Color.parseColor("#E8F5EE")
+            val cardBg = if (isDark) Color.parseColor("#131D29") else Color.WHITE
+            val textPrimary = if (isDark) Color.WHITE else Color.parseColor("#0F172A")
+            val textSecondary = if (isDark) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
+            val emerald = Color.parseColor("#10B981")
+            val amber = Color.parseColor("#F59E0B")
+            val sky = Color.parseColor("#38BDF8")
+
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), bgTop, bgBottom, Shader.TileMode.CLAMP)
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+            // Header title / Brand
+            val headerTitle = if (isUltra && customBrandName.isNotBlank()) customBrandName.trim() else "Tasa VE"
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textPrimary
+                textSize = 54f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isTomorrowPreview) amber else emerald
+                textSize = 30f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            canvas.drawText(headerTitle, 84f, 124f, titlePaint)
+            val subtitleText = if (isTomorrowPreview) "TASAS PRÓXIMO DÍA HÁBIL • $dateLabel" else "TASAS DEL DÍA • $dateLabel"
+            canvas.drawText(subtitleText, 84f, 174f, subPaint)
+
+            // 3 Rate Cards
+            data class RowSpec(val title: String, val tag: String, val value: String, val accent: Int)
+            val rows = listOf(
+                RowSpec("Dólar BCV", "OFICIAL", "Bs. ${VeNumberFormat.formatRate(usdBcv, 4)}", emerald),
+                RowSpec("Euro BCV", "OFICIAL", "Bs. ${VeNumberFormat.formatRate(eurBcv, 4)}", sky),
+                RowSpec("USDT Referencia", "MERCADO", "Bs. ${VeNumberFormat.formatRate(usdt, 2)}", amber)
+            )
+
+            val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cardBg }
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            }
+            val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textSecondary
+                textSize = 30f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textPrimary
+                textSize = 62f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 22f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+
+            var topY = 236f
+            rows.forEach { row ->
+                val rect = RectF(84f, topY, width - 84f, topY + 214f)
+                canvas.drawRoundRect(rect, 34f, 34f, cardPaint)
+                borderPaint.color = Color.argb(90, Color.red(row.accent), Color.green(row.accent), Color.blue(row.accent))
+                canvas.drawRoundRect(rect, 34f, 34f, borderPaint)
+
+                // Accent left bar
+                val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = row.accent }
+                canvas.drawRoundRect(RectF(84f, topY + 34f, 98f, topY + 180f), 8f, 8f, accentPaint)
+
+                canvas.drawText(row.title, 134f, topY + 76f, labelPaint)
+                tagPaint.color = row.accent
+                canvas.drawText(row.tag, width - 134f - tagPaint.measureText(row.tag), topY + 72f, tagPaint)
+
+                valPaint.textSize = 62f
+                fitTextSize(valPaint, row.value, width - 270f, minSize = 36f)
+                canvas.drawText(row.value, 134f, topY + 162f, valPaint)
+                topY += 240f
+            }
+
+            val footPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textSecondary
+                textSize = 26f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val footerText = if (isUltra && customBrandName.isNotBlank()) {
+                "${customBrandName.trim()} • Tasas referenciales"
+            } else {
+                "Tasa VE • tasave.net"
+            }
+            canvas.drawText(footerText, width / 2f, height - 56f, footPaint)
+
+            val caption = "Tasas del día ($dateLabel): USD BCV Bs. ${VeNumberFormat.formatRate(usdBcv, 4)} • EUR BCV Bs. ${VeNumberFormat.formatRate(eurBcv, 4)} • USDT Bs. ${VeNumberFormat.formatRate(usdt, 2)}"
+            shareBitmap(context, bitmap, caption)
+        }.onFailure {
+            Toast.makeText(context, "No se pudo generar la tarjeta de tasas", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun shareBitmap(context: Context, bitmap: Bitmap, caption: String) {
         val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
         // Clean previous temporary share cards to keep cache tiny
