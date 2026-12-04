@@ -4511,25 +4511,11 @@ fun PlansComparisonDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onRestorePurchases) {
                         Text("Restaurar suscripción", fontSize = 11.sp, color = textSecondary)
-                    }
-                    TextButton(
-                        onClick = {
-                            com.julcer26.tasave.analytics.AnalyticsTracker.logPromoRedeemClicked(context, "paywall")
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/redeem"))
-                                )
-                            }.onFailure {
-                                Toast.makeText(context, "Abre Google Play → Pagos y suscripciones → Canjear código", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    ) {
-                        Text("Canjear código", fontSize = 11.sp, color = EmeraldLight, fontWeight = FontWeight.Bold)
                     }
                 }
 

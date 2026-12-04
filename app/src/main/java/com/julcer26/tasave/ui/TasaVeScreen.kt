@@ -2853,24 +2853,6 @@ fun SleekSettingsDialog(
                     )
 
                     LegalMenuRow(
-                        icon = Icons.Default.CardGiftcard,
-                        title = "Canjear código promocional",
-                        subtitle = "Activa códigos de Google Play",
-                        isDark = isDark,
-                        accentColor = Color(0xFF10B981),
-                        onClick = {
-                            AnalyticsTracker.logPromoRedeemClicked(context, "settings")
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/redeem"))
-                                )
-                            }.onFailure {
-                                Toast.makeText(context, "Abre Google Play → Pagos y suscripciones → Canjear código", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    )
-
-                    LegalMenuRow(
                         icon = Icons.Default.PrivacyTip,
                         title = "Privacidad y Protección de Datos",
                         subtitle = null,
