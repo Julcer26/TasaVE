@@ -631,6 +631,38 @@ class UltraMathAndBillingTest {
         assertEquals(192_000.0, copOver.spentInBudgetCurrency, 0.001)
         assertEquals(42_000.0, copOver.exceededByInBudgetCurrency, 0.001)
     }
+
+    @Test
+    fun sudeban2026Calendar_matchesOfficialDatesAndSupportsRemoteJsonUpdates() {
+        com.julcer26.tasave.calendar.BcvCalendarHelper.clearRemoteOverridesForTest()
+
+        // Verified 2026 SUDEBAN official fixes (Dec 7 is NOT a bank holiday; Dec 14 IS Inmaculada Concepción)
+        assertNull(com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2026-12-07"))
+        assertNotNull(com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2026-12-14"))
+        assertNull(com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2026-06-15"))
+        assertNull(com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2026-08-17"))
+        assertNull(com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2026-11-02"))
+        assertNull(com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2026-11-16"))
+        assertNotNull(com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2026-11-23"))
+
+        // Remote JSON override replaces a full year dynamically without app update
+        val remoteJson = """
+            {
+              "version": "2028.1",
+              "years": {
+                "2028": {
+                  "2028-01-10": "Día de Reyes (Lunes bancario)"
+                }
+              }
+            }
+        """.trimIndent()
+        assertTrue(com.julcer26.tasave.calendar.BcvCalendarHelper.applyRemoteHolidaysJson(remoteJson))
+        assertEquals(
+            "Día de Reyes (Lunes bancario)",
+            com.julcer26.tasave.calendar.BcvCalendarHelper.holidayNameFor("2028-01-10")
+        )
+        com.julcer26.tasave.calendar.BcvCalendarHelper.clearRemoteOverridesForTest()
+    }
 }
 
 

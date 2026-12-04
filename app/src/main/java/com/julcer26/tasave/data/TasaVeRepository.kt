@@ -36,6 +36,30 @@ class TasaVeRepository(
 ) {
     private val cacheHelper = LocalStorageHelper(context)
 
+    init {
+        cacheHelper.getSudebanCalendarJson()?.let { cachedJson ->
+            com.julcer26.tasave.calendar.BcvCalendarHelper.applyRemoteHolidaysJson(cachedJson)
+        }
+    }
+
+    private fun refreshSudebanCalendarIfNeeded(forceRefresh: Boolean) {
+        if (!forceRefresh && !cacheHelper.isSudebanCalendarStale()) return
+        runCatching {
+            val req = okhttp3.Request.Builder()
+                .url("https://tasave.net/data/sudeban_calendar.json")
+                .header("Accept", "application/json")
+                .build()
+            okHttpClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isNotBlank() && com.julcer26.tasave.calendar.BcvCalendarHelper.applyRemoteHolidaysJson(body)) {
+                        cacheHelper.saveSudebanCalendarJson(body)
+                    }
+                }
+            }
+        }
+    }
+
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -113,12 +137,16 @@ class TasaVeRepository(
                 val copTrmDeferred = async {
                     runCatching { apiService.getColombiaTrm() }.getOrNull()
                 }
+                val calendarSyncDeferred = async {
+                    refreshSudebanCalendarIfNeeded(forceRefresh)
+                }
 
                 val usdResponse = usdDeferred.await()
                 val eurResponse = eurDeferred.await()
                 val usdtResponse = usdtDeferred.await()
                 val bcvDetailed = bcvDetailedDeferred.await()
                 val copTrm = copTrmDeferred.await()
+                calendarSyncDeferred.await()
 
                 val cachedFallback = cacheHelper.getAllCachedRates()
                 val hadRealCacheBefore = cacheHelper.hasCachedData()

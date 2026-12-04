@@ -305,12 +305,14 @@ fun CartTab(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Row 1: Presupuesto label + full formatted amount (never clips large Bs./COP values)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -321,28 +323,25 @@ fun CartTab(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Presupuesto: ${formatCartBudgetMoney(budgetStatus.budgetAmount, budgetStatus.currency)}",
+                                text = "Presupuesto",
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         Text(
-                            text = if (budgetStatus.isExceeded) {
-                                "Superado +${formatCartBudgetMoney(budgetStatus.exceededByInBudgetCurrency, budgetStatus.currency)}"
-                            } else {
-                                "Quedan ${formatCartBudgetMoney(budgetStatus.remainingInBudgetCurrency, budgetStatus.currency)}"
-                            },
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = barColor,
+                            text = formatCartBudgetMoney(budgetStatus.budgetAmount, budgetStatus.currency),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false
                         )
                     }
 
+                    // Row 2: Progress bar
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -356,6 +355,32 @@ fun CartTab(
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(barColor)
+                        )
+                    }
+
+                    // Row 3: Full-width remaining / exceeded status so large amounts NEVER disappear off-screen
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (budgetStatus.isExceeded) "Excedido" else "Disponible",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = barColor
+                        )
+                        Text(
+                            text = if (budgetStatus.isExceeded) {
+                                "+${formatCartBudgetMoney(budgetStatus.exceededByInBudgetCurrency, budgetStatus.currency)}"
+                            } else {
+                                formatCartBudgetMoney(budgetStatus.remainingInBudgetCurrency, budgetStatus.currency)
+                            },
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = barColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -859,7 +884,7 @@ private fun formatCartBudgetMoney(amount: Double, currency: PaymentDepositCurren
         PaymentDepositCurrency.VES -> "Bs. ${VeNumberFormat.formatMoney(amount)}"
         PaymentDepositCurrency.EUR -> "€ ${VeNumberFormat.formatMoney(amount)}"
         PaymentDepositCurrency.USDT -> "₮ ${VeNumberFormat.formatMoney(amount)}"
-        PaymentDepositCurrency.COP -> "COP ${VeNumberFormat.formatMoney(amount)}"
+        PaymentDepositCurrency.COP -> "COP ${VeNumberFormat.formatCop(amount)}"
     }
 }
 
@@ -948,20 +973,18 @@ private fun CartBudgetDialog(
                 OutlinedTextField(
                     value = amountStr,
                     onValueChange = { raw ->
-                        val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
-                        if (filtered.count { it == '.' || it == ',' } <= 1) {
-                            amountStr = filtered
-                        }
+                        VeNumberFormat.sanitizeEditableInput(raw, amountStr)?.let { amountStr = it }
                     },
+                    visualTransformation = VenezuelanNumberVisualTransformation,
                     label = { Text("Monto estimado (${selectedCurrency.displayLabel})") },
                     placeholder = {
                         Text(
                             when (selectedCurrency) {
                                 PaymentDepositCurrency.USD -> "Ej. 40"
-                                PaymentDepositCurrency.VES -> "Ej. 35000"
+                                PaymentDepositCurrency.VES -> "Ej. 35.000"
                                 PaymentDepositCurrency.EUR -> "Ej. 35"
                                 PaymentDepositCurrency.USDT -> "Ej. 45"
-                                PaymentDepositCurrency.COP -> "Ej. 160000"
+                                PaymentDepositCurrency.COP -> "Ej. 160.000"
                             }
                         )
                     },
@@ -975,12 +998,12 @@ private fun CartBudgetDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsed = amountStr.replace(',', '.').toDoubleOrNull()
+                    val parsed = VeNumberFormat.parseFlexibleDouble(amountStr)
                     if (parsed != null && parsed > 0.0) {
                         onSave(parsed, selectedCurrency)
                     }
                 },
-                enabled = (amountStr.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+                enabled = (VeNumberFormat.parseFlexibleDouble(amountStr) ?: 0.0) > 0.0,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Emerald,
                     contentColor = Color.Black

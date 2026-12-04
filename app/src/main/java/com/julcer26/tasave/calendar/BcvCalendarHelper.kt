@@ -32,8 +32,8 @@ object BcvCalendarHelper {
 
     private val caracasTz: TimeZone = TimeZone.getTimeZone("America/Caracas")
 
-    // Fixed & movable bank holidays in Venezuela (2025–2027)
-    private val BANK_HOLIDAYS: Map<String, String> = mapOf(
+    // Verified official SUDEBAN bank holidays in Venezuela (offline baseline; auto-overridden by remote JSON)
+    private val DEFAULT_BANK_HOLIDAYS: Map<String, String> = mapOf(
         // 2025
         "2025-01-01" to "Año Nuevo (Feriado nacional)",
         "2025-01-06" to "Día de Reyes (Lunes bancario)",
@@ -60,36 +60,30 @@ object BcvCalendarHelper {
         "2025-12-24" to "Nochebuena (Feriado bancario)",
         "2025-12-25" to "Navidad",
         "2025-12-31" to "Fin de Año (Feriado bancario)",
-        // 2026
+        // 2026 (Calendario Oficial SUDEBAN / BCV 2026 — feriados en fin de semana no se trasladan)
         "2026-01-01" to "Año Nuevo (Feriado nacional)",
         "2026-01-12" to "Día de Reyes (Lunes bancario)",
         "2026-01-19" to "Divina Pastora (Lunes bancario)",
         "2026-02-16" to "Carnaval (Lunes)",
         "2026-02-17" to "Carnaval (Martes)",
-        "2026-03-19" to "Día de San José (Feriado nacional/bancario)",
+        "2026-03-19" to "Día de San José (Feriado bancario)",
         "2026-04-02" to "Jueves Santo",
         "2026-04-03" to "Viernes Santo",
-        "2026-04-19" to "Declaración de la Independencia",
-        "2026-05-01" to "Día del Trabajador",
+        "2026-05-01" to "Día del Trabajador (Feriado nacional)",
         "2026-05-18" to "Ascensión del Señor (Lunes bancario)",
         "2026-06-08" to "Corpus Christi (Lunes bancario)",
-        "2026-06-15" to "Día de San Antonio (Lunes bancario)",
-        "2026-06-24" to "Batalla de Carabobo",
-        "2026-06-29" to "San Pedro y San Pablo (Lunes bancario)",
-        "2026-07-05" to "Día de la Independencia",
-        "2026-07-24" to "Natalicio del Libertador",
-        "2026-08-17" to "Asunción de Nuestra Señora (Lunes bancario)",
+        "2026-06-24" to "Batalla de Carabobo (Feriado nacional)",
+        "2026-06-29" to "San Pedro y San Pablo (Feriado bancario)",
+        "2026-07-24" to "Natalicio del Libertador (Feriado nacional)",
         "2026-09-14" to "Virgen de Coromoto (Lunes bancario)",
-        "2026-10-12" to "Resistencia Indígena",
-        "2026-10-26" to "Dr. José Gregorio Hernández (Lunes bancario)",
-        "2026-11-02" to "Día de los Fieles Difuntos (Lunes bancario)",
-        "2026-11-16" to "Virgen de Chiquinquirá (Lunes bancario)",
-        "2026-11-23" to "Lunes bancario",
-        "2026-12-07" to "Inmaculada Concepción (Lunes bancario)",
+        "2026-10-12" to "Resistencia Indígena (Feriado bancario)",
+        "2026-10-26" to "San José Gregorio Hernández (Feriado bancario)",
+        "2026-11-23" to "Virgen de Chiquinquirá (Lunes bancario)",
+        "2026-12-14" to "Inmaculada Concepción (Lunes bancario)",
         "2026-12-24" to "Nochebuena (Feriado bancario)",
-        "2026-12-25" to "Navidad",
+        "2026-12-25" to "Navidad (Feriado nacional)",
         "2026-12-31" to "Fin de Año (Feriado bancario)",
-        // 2027
+        // 2027 (Base preliminar; se actualiza automáticamente vía tasave.net/data/sudeban_calendar.json)
         "2027-01-01" to "Año Nuevo (Feriado nacional)",
         "2027-01-11" to "Día de Reyes (Lunes bancario)",
         "2027-01-18" to "Divina Pastora (Lunes bancario)",
@@ -99,24 +93,77 @@ object BcvCalendarHelper {
         "2027-03-25" to "Jueves Santo",
         "2027-03-26" to "Viernes Santo",
         "2027-04-19" to "Declaración de la Independencia",
-        "2027-05-01" to "Día del Trabajador",
         "2027-05-10" to "Ascensión del Señor (Lunes bancario)",
         "2027-05-31" to "Corpus Christi (Lunes bancario)",
         "2027-06-14" to "Día de San Antonio (Lunes bancario)",
         "2027-06-24" to "Batalla de Carabobo",
         "2027-06-28" to "San Pedro y San Pablo (Lunes bancario)",
         "2027-07-05" to "Día de la Independencia",
-        "2027-07-24" to "Natalicio del Libertador",
         "2027-08-16" to "Asunción de Nuestra Señora (Lunes bancario)",
         "2027-09-13" to "Virgen de Coromoto (Lunes bancario)",
         "2027-10-12" to "Resistencia Indígena",
-        "2027-11-01" to "Día de Todos los Santos / J.G. Hernández (Lunes bancario)",
+        "2027-11-01" to "Todos los Santos / J.G. Hernández (Lunes bancario)",
         "2027-11-22" to "Virgen de Chiquinquirá (Lunes bancario)",
         "2027-12-13" to "Inmaculada Concepción (Lunes bancario)",
         "2027-12-24" to "Nochebuena (Feriado bancario)",
-        "2027-12-25" to "Navidad",
         "2027-12-31" to "Fin de Año (Feriado bancario)"
     )
+
+    @Volatile
+    private var remoteYearOverrides: Map<String, Map<String, String>> = emptyMap()
+
+    /**
+     * Parses and applies remote SUDEBAN calendar JSON hosted at https://tasave.net/data/sudeban_calendar.json.
+     * Any year present in "years" completely replaces that year's built-in defaults so corrections take effect OTA.
+     */
+    fun applyRemoteHolidaysJson(jsonText: String): Boolean {
+        return runCatching {
+            val moshi = com.squareup.moshi.Moshi.Builder().build()
+            val adapter = moshi.adapter<Map<String, Any>>(
+                com.squareup.moshi.Types.newParameterizedType(
+                    Map::class.java,
+                    String::class.java,
+                    Any::class.java
+                )
+            )
+            val root = adapter.fromJson(jsonText) ?: return false
+            val yearsMap = root["years"] as? Map<*, *> ?: return false
+            val parsed = mutableMapOf<String, Map<String, String>>()
+            for ((yrKey, daysVal) in yearsMap) {
+                val yr = yrKey?.toString()?.trim() ?: continue
+                if (yr.length != 4 || !yr.all(Char::isDigit)) continue
+                val daysMap = daysVal as? Map<*, *> ?: continue
+                val dayParsed = mutableMapOf<String, String>()
+                for ((isoKey, labelVal) in daysMap) {
+                    val iso = isoKey?.toString()?.trim() ?: continue
+                    val label = labelVal?.toString()?.trim() ?: continue
+                    if (iso.startsWith("$yr-") && iso.length == 10 && label.isNotEmpty()) {
+                        dayParsed[iso] = label
+                    }
+                }
+                if (dayParsed.isNotEmpty()) {
+                    parsed[yr] = dayParsed
+                }
+            }
+            if (parsed.isEmpty()) return false
+            remoteYearOverrides = parsed
+            true
+        }.getOrDefault(false)
+    }
+
+    fun clearRemoteOverridesForTest() {
+        remoteYearOverrides = emptyMap()
+    }
+
+    private fun holidayLookup(isoDate: String): String? {
+        if (isoDate.length >= 4) {
+            val year = isoDate.substring(0, 4)
+            remoteYearOverrides[year]?.let { yearMap ->
+                return yearMap[isoDate]
+            }
+        }
+        return DEFAULT_BANK_HOLIDAYS[isoDate]
+    }
 
     fun todayCaracasCalendar(): Calendar = Calendar.getInstance(caracasTz)
 
@@ -135,14 +182,14 @@ object BcvCalendarHelper {
         return "$mName $year"
     }
 
-    fun holidayNameFor(isoDate: String): String? = BANK_HOLIDAYS[isoDate]
+    fun holidayNameFor(isoDate: String): String? = holidayLookup(isoDate)
 
     fun hasUpcomingBankHolidaySoon(nowCal: Calendar = todayCaracasCalendar()): Boolean {
         val probe = nowCal.clone() as Calendar
         for (offset in 0..3) {
             if (offset > 0) probe.add(Calendar.DAY_OF_MONTH, 1)
             val iso = formatIsoDate(probe)
-            if (BANK_HOLIDAYS.containsKey(iso)) return true
+            if (holidayLookup(iso) != null) return true
         }
         return false
     }
@@ -167,7 +214,7 @@ object BcvCalendarHelper {
             val iso = formatIsoDate(cal)
             val dow = cal.get(Calendar.DAY_OF_WEEK)
             val isWeekend = dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
-            val holiday = BANK_HOLIDAYS[iso]
+            val holiday = holidayLookup(iso)
             val summary = when {
                 holiday != null -> "$holiday • Rige tasa hábil previa"
                 isWeekend -> "Fin de semana • Rige tasa del viernes"

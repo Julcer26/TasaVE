@@ -81,6 +81,8 @@ class LocalStorageHelper(context: Context) {
         private const val KEY_SELECTED_PAYMENT_PROFILE_ID = "ultra_selected_payment_profile_id"
         private const val KEY_REMOTE_HISTORY_JSON = "ultra_remote_history_json"
         private const val KEY_REMOTE_HISTORY_TS = "ultra_remote_history_ts"
+        private const val KEY_SUDEBAN_CALENDAR_JSON = "sudeban_calendar_remote_json"
+        private const val KEY_SUDEBAN_CALENDAR_TS = "sudeban_calendar_remote_ts"
         private const val KEY_DEBUG_TIER = "debug_tier_override"
         private const val KEY_APP_LAUNCH_COUNT = "app_launch_count"
         private const val KEY_AD_FREE_PASS_UNTIL_MS = "rewarded_ad_free_until_ms"
@@ -393,6 +395,20 @@ class LocalStorageHelper(context: Context) {
                 .putString(KEY_CART_BUDGET_CURRENCY, budget.currency.name)
                 .apply()
         }
+    }
+
+    fun getSudebanCalendarJson(): String? = prefs.getString(KEY_SUDEBAN_CALENDAR_JSON, null)
+
+    fun isSudebanCalendarStale(ttlMs: Long = 24L * 60L * 60L * 1000L): Boolean {
+        val lastTs = prefs.getLong(KEY_SUDEBAN_CALENDAR_TS, 0L)
+        return lastTs <= 0L || (System.currentTimeMillis() - lastTs) > ttlMs
+    }
+
+    fun saveSudebanCalendarJson(json: String) {
+        prefs.edit()
+            .putString(KEY_SUDEBAN_CALENDAR_JSON, json)
+            .putLong(KEY_SUDEBAN_CALENDAR_TS, System.currentTimeMillis())
+            .apply()
     }
 
     // --- Rate Snapshots for Local Chart ---

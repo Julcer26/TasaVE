@@ -14,7 +14,7 @@ class BcvCalendarHelperTest {
 
     @Test
     fun bankHolidays_detectsBankHolidayAndUpcomingAlertWindow() {
-        assertEquals("Lunes bancario", BcvCalendarHelper.holidayNameFor("2026-11-23"))
+        assertEquals("Virgen de Chiquinquirá (Lunes bancario)", BcvCalendarHelper.holidayNameFor("2026-11-23"))
         assertNull(BcvCalendarHelper.holidayNameFor("2026-11-24"))
 
         val tz = TimeZone.getTimeZone("America/Caracas")
