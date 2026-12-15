@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tasa VE — Tu cuenta clara, en segundos</title>
-  <meta name="description" content="Calculadora de conversión para Venezuela en Android. Convierte $, €, Bs., USDT y pesos colombianos (COP), escanea precios con tu cámara, compara en Extras y comparte tus perfiles en un toque.">
+  <title>Tasa VE — Todas tus cuentas en Venezuela, en un solo lugar</title>
+  <meta name="description" content="Convierte $, €, Bs., USDT y pesos colombianos al instante, mide la brecha cambiaria, organiza tu carrito, gestiona tus cuentas bancarias, ventas y saldos en Android.">
   <link rel="canonical" href="https://tasave.net/">
   <meta name="color-scheme" content="dark light">
   <script>
@@ -18,18 +18,18 @@
       } catch (e) {}
     })();
   </script>
-  <meta name="theme-color" content="#070B11">
+  <meta name="theme-color" content="#080B10">
 
   <!-- Open Graph & Social Meta -->
   <meta property="og:site_name" content="Tasa VE">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://tasave.net/">
-  <meta property="og:title" content="Tasa VE — Tu cuenta clara, en segundos">
-  <meta property="og:description" content="Calcula $, €, Bs., USDT y COP al instante, escanea precios y comparte tus perfiles fácilmente en Android.">
+  <meta property="og:title" content="Tasa VE — Todas tus cuentas en Venezuela, en un solo lugar">
+  <meta property="og:description" content="Conversor multimoneda con semáforo de brecha, carrito con escáner OCR, cuentas ilimitadas gratis, venta mixta y saldos en Android.">
   <meta property="og:image" content="https://tasave.net/assets/feature_graphic_1024x500.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Tasa VE — Tu cuenta clara, en segundos">
-  <meta name="twitter:description" content="Calcula $, €, Bs., USDT y COP al instante, escanea precios y comparte tus perfiles en Android.">
+  <meta name="twitter:title" content="Tasa VE — Todas tus cuentas en Venezuela, en un solo lugar">
+  <meta name="twitter:description" content="Conversor multimoneda, carrito inteligente, cuentas bancarias ilimitadas y control de ventas y saldos en Android.">
   <meta name="twitter:image" content="https://tasave.net/assets/feature_graphic_1024x500.png">
 
   <!-- Favicons -->
@@ -38,13 +38,13 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192x192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 
-  <!-- Typography: Plus Jakarta Sans + DM Sans -->
+  <!-- Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261128c">
+  <link rel="stylesheet" href="styles.css?v=20261214">
 
-  <!-- JSON-LD Structured Data -->
+  <!-- JSON-LD -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -52,12 +52,13 @@
       {
         "@type": "SoftwareApplication",
         "name": "Tasa VE",
+        "softwareVersion": "2.0.0",
         "operatingSystem": "Android",
         "applicationCategory": "FinanceApplication",
         "url": "https://tasave.net/",
         "downloadUrl": "https://play.google.com/store/apps/details?id=com.julcer26.tasave",
         "image": "https://tasave.net/assets/app_icon_512x512.png",
-        "description": "Calculadora de conversión financiera para Venezuela en Android: convierte $, € y Bs., USDT y COP, escanea precios visibles con la cámara, arma tu carrito, compara opciones en Extras y comparte tus perfiles bancarios fácilmente.",
+        "description": "Conversor multimoneda para Venezuela con semáforo de brecha, carrito con escáner de precios, módulo de Negocio (cuentas ilimitadas, venta con abonos y saldos), calendario bancario y extras.",
         "offers": [
           { "@type": "Offer", "name": "Plan Gratuito", "price": "0", "priceCurrency": "USD" },
           { "@type": "Offer", "name": "Tasa VE Ultra Mensual", "price": "0.99", "priceCurrency": "USD" },
@@ -87,163 +88,179 @@
   </script>
 </head>
 <body>
-  <!-- HEADER -->
   <header class="site-header">
     <div class="container header-inner">
       <a href="#inicio" class="brand-link" aria-label="Tasa VE Inicio">
-        <img src="assets/logo_tasave_transparent_512.png" alt="Logo oficial de Tasa VE" class="brand-logo" width="34" height="34">
+        <img src="assets/logo_tasave_transparent_512.png" alt="Logo oficial de Tasa VE" class="brand-logo" width="32" height="32">
         <span>Tasa VE</span>
       </a>
 
       <nav class="desktop-nav" aria-label="Navegación principal">
         <a href="#funciones">Funciones</a>
         <a href="#planes">Planes</a>
-        <a href="#nosotros">Quiénes somos</a>
+        <a href="#privacidad">Seguridad</a>
         <a href="#faq">Preguntas</a>
       </nav>
 
       <div class="header-actions">
-        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Cambiar tema claro u oscuro">
-          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Cambiar tema claro u oscuro">
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
 
-        <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="header-pill-cta play-official-btn" aria-label="Descarga en Play Store">
-          <img src="assets/google-play-icon.png" alt="" class="play-tri" width="15" height="15" aria-hidden="true">
-          <span>Play Store</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="header-cta" aria-label="Descargar en Google Play">
+          <img src="assets/google-play-icon.png" alt="" width="15" height="15" aria-hidden="true">
+          <span>Google Play</span>
         </a>
 
-        <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="header-play-badge play-official-btn" aria-label="Descarga en Play Store">
-          <img src="assets/google-play-icon.png" alt="" class="play-tri" width="17" height="17" aria-hidden="true">
-          <span>Descarga en Play Store</span>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        </a>
+        <button type="button" id="menu-toggle" class="icon-btn menu-toggle" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
       </div>
     </div>
+
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Menú móvil">
+      <div class="mobile-drawer-links">
+        <a href="#funciones">Funciones</a>
+        <a href="#planes">Planes</a>
+        <a href="#privacidad">Seguridad y datos locales</a>
+        <a href="#faq">Preguntas frecuentes</a>
+        <a href="privacy-policy.html">Privacidad y Términos</a>
+      </div>
+    </nav>
   </header>
 
   <main>
-    <!-- HERO: ORGANIC EMERALD SILK WAVE -->
+    <!-- HERO -->
     <section id="inicio" class="hero">
-      <div class="hero-wave" aria-hidden="true"></div>
       <div class="container hero-grid">
         <div class="hero-copy">
-          <h1 class="hero-title">Tu cuenta clara, <em>en segundos</em></h1>
-          <p class="hero-lead">Convierte $, €, Bs., USDT y pesos colombianos en el mismo teclado, escanea etiquetas de precio con la cámara y pasa tu Pago Móvil, Zelle o Binance sin volver a escribirlo.</p>
+          <h1 class="hero-title">Todas tus cuentas en Venezuela, en un solo lugar.</h1>
+          <p class="hero-lead">Convierte entre $, €, Bs., USDT y COP con el semáforo de brecha en vivo, controla tu carrito de mercado y cobra rápido desde el módulo Negocio sin compartir claves ni salir de tus chats.</p>
 
-          <div class="hero-cta-group">
-            <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="play-btn-primary play-official-btn" aria-label="Descarga gratis en Play Store">
-              <img src="assets/google-play-icon.png" alt="" class="play-tri" width="22" height="22" aria-hidden="true">
-              <span>Descarga gratis en Play Store</span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <div class="hero-actions">
+            <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="btn-primary">
+              <img src="assets/google-play-icon.png" alt="" width="18" height="18" aria-hidden="true">
+              <span>Descargar gratis en Google Play</span>
             </a>
+            <a href="#funciones" class="btn-secondary">Ver funciones</a>
           </div>
 
-          <div class="hero-micro-trust">
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              Gratis en Android
-            </span>
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              Sin crear cuenta
-            </span>
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              Datos guardados solo en tu teléfono
-            </span>
-          </div>
+          <ul class="hero-checks">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Gratis en Android</span>
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Sin registro ni contraseñas</span>
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Datos 100% en tu teléfono</span>
+            </li>
+          </ul>
         </div>
 
         <div class="hero-visual">
-          <div class="hero-phone-wrap">
-            <div class="titanium-phone">
-              <div class="titanium-bezel">
-                <div class="speaker-slit" aria-hidden="true"></div>
-                <div class="titanium-screen">
-                  <div class="phone-camera-lens" aria-hidden="true"></div>
-                  <img src="assets/screens/screen_conversor.webp?v=20261128b" alt="Conversor de $, € y Bs. en Tasa VE" width="560" height="1244" fetchpriority="high">
-                  <div class="phone-glass-glare" aria-hidden="true"></div>
-                </div>
-              </div>
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <img id="hero-phone-img" src="assets/screens/screen_conversor.webp?v=20261214" alt="Conversor y Semáforo de Brecha en Tasa VE" width="640" height="1387" fetchpriority="high">
             </div>
-            <div class="phone-floor-shadow" aria-hidden="true"></div>
+          </div>
+
+          <div class="hero-tabs" role="group" aria-label="Vista previa de pantallas de Tasa VE">
+            <button type="button" class="hero-tab-btn is-active" aria-pressed="true" data-src="assets/screens/screen_conversor.webp?v=20261214" data-alt="Conversor y Semáforo de Brecha en Tasa VE">Conversor</button>
+            <button type="button" class="hero-tab-btn" aria-pressed="false" data-src="assets/screens/screen_carrito.webp?v=20261214" data-alt="Carrito inteligente con presupuesto en Tasa VE">Carrito</button>
+            <button type="button" class="hero-tab-btn" aria-pressed="false" data-src="assets/screens/screen_venta.webp?v=20261214" data-alt="Módulo Negocio y Cuenta de Venta en Tasa VE">Negocio</button>
+            <button type="button" class="hero-tab-btn" aria-pressed="false" data-src="assets/screens/screen_extras.webp?v=20261214" data-alt="Gráfica de 7 días y herramientas en Extras de Tasa VE">Extras</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- STORY BLOCKS (#funciones) -->
+    <!-- FUNCIONES -->
     <section id="funciones" class="section">
       <div class="container">
         <header class="section-head">
-          <span class="section-kicker">Lo que resuelve cada pestaña</span>
-          <h2 class="section-title">Cuatro herramientas para las cuentas de cada día</h2>
-          <p class="section-sub">Calcula tasas, suma tus compras en el pasillo, compara opciones de pago y ten tus datos bancarios a mano.</p>
+          <h2 class="section-title">Cuatro pestañas pensadas para cómo se cobra y se compra hoy</h2>
+          <p class="section-sub">Cada pantalla resuelve una tarea concreta, incluso cuando no tienes conexión.</p>
         </header>
 
-        <div class="stories-grid">
-          <!-- Story 1: Perfiles -->
-          <article class="story-card story-emerald">
-            <div class="story-top">
-              <span class="story-tag">Perfiles · 1 toque</span>
-              <div class="story-switch" data-target="shot-perfiles" role="group" aria-label="Vista de Perfiles">
-                <button type="button" class="story-sw-btn is-active" aria-pressed="true" data-src="assets/screens/screen_cobros.webp?v=20261128b" data-alt="Pestaña Perfiles y Saca tu cuenta en Tasa VE" data-card="false">App</button>
-                <button type="button" class="story-sw-btn" aria-pressed="false" data-src="assets/screens/screen_tarjeta.webp?v=20261128b" data-alt="Tarjeta compartida de Instrucciones de Pago generada por Tasa VE" data-card="true">Tarjeta</button>
+        <div class="features-grid">
+          <!-- 1. Conversor -->
+          <article class="feature-card">
+            <div>
+              <div class="feature-top">
+                <span class="feature-label">01 · Conversor y Brecha</span>
+                <div class="seg-switch" data-target="shot-conversor" role="group" aria-label="Vista de Conversor o Calendario">
+                  <button type="button" class="seg-btn is-active" aria-pressed="true" data-src="assets/screens/screen_conversor.webp?v=20261214" data-alt="Conversor multimoneda con BCV, EUR, USDT y COP en Tasa VE" data-card="false">Conversor</button>
+                  <button type="button" class="seg-btn" aria-pressed="false" data-src="assets/screens/screen_calendario.webp?v=20261214" data-alt="Calendario bancario SUDEBAN y tasas históricas en Tasa VE" data-card="false">Calendario</button>
+                </div>
               </div>
+              <h3 class="feature-title">Tasas BCV, EUR, USDT y COP con semáforo en vivo</h3>
+              <p class="feature-desc">Cambia de tasa en un toque sin borrar el monto, previsualiza la tasa oficial de mañana cuando sale y consulta en el calendario los feriados bancarios SUDEBAN.</p>
             </div>
-            <h3 class="story-title">Tu Pago Móvil listo para pegar en el banco</h3>
-            <p class="story-desc">Guarda tus datos de Pago Móvil, banco, Zelle o Binance solo en tu teléfono. Resta abonos en Saca tu cuenta y envía una tarjeta clara junto con el texto limpio que autocompleta en BDV, Banesco, Mercantil o Bancamiga.</p>
-            <div class="story-shot-wrap">
-              <div class="story-shot-frame">
-                <img id="shot-perfiles" src="assets/screens/screen_cobros.webp?v=20261128b" alt="Pestaña Perfiles y Saca tu cuenta en Tasa VE" width="560" height="1169" loading="lazy">
-              </div>
-            </div>
-          </article>
-
-          <!-- Story 2: Escáner + Carrito -->
-          <article class="story-card story-slate">
-            <div class="story-top">
-              <span class="story-tag">Escáner + Carrito</span>
-            </div>
-            <h3 class="story-title">Ve cuánto pagarás antes de llegar a caja</h3>
-            <p class="story-desc">Apunta la cámara a los números de cualquier etiqueta o hablador y súmalos a tu carrito en $, € y Bs. Lee precios visibles directamente en tu teléfono, sin leer códigos QR ni subir fotos.</p>
-            <div class="story-shot-wrap">
-              <div class="story-shot-frame">
-                <img src="assets/screens/screen_carrito.webp?v=20261128b" alt="Carrito de compras y escáner de precios en Tasa VE" width="560" height="1169" loading="lazy">
+            <div class="feature-shot-wrap">
+              <div class="feature-shot-frame">
+                <img id="shot-conversor" src="assets/screens/screen_conversor.webp?v=20261214" alt="Conversor multimoneda con BCV, EUR, USDT y COP en Tasa VE" width="640" height="1387" loading="lazy">
               </div>
             </div>
           </article>
 
-          <!-- Story 3: Extras -->
-          <article class="story-card story-teal">
-            <div class="story-top">
-              <span class="story-tag">Extras</span>
+          <!-- 2. Carrito y Escáner -->
+          <article class="feature-card">
+            <div>
+              <div class="feature-top">
+                <span class="feature-label">02 · Carrito y Escáner</span>
+              </div>
+              <h3 class="feature-title">Controla el total antes de llegar a la caja</h3>
+              <p class="feature-desc">Escanea precios visibles de habladores con la cámara sin guardar fotos, fija un presupuesto en dólares o bolívares y suma IVA o IGTF con un toque.</p>
             </div>
-            <h3 class="story-title">Compara cómo te rinde más pagar y divide cuentas</h3>
-            <p class="story-desc">Revisa con números reales si te conviene cambiar USDT o aprovechar un descuento en efectivo o Zelle. Cuando salgas en grupo, reparte el total y manda una imagen lista al chat.</p>
-            <div class="story-shot-wrap">
-              <div class="story-shot-frame">
-                <img src="assets/screens/screen_utiles.webp?v=20261128b" alt="Herramienta ¿Qué me conviene más? en Extras de Tasa VE" width="560" height="1169" loading="lazy">
+            <div class="feature-shot-wrap">
+              <div class="feature-shot-frame">
+                <img src="assets/screens/screen_carrito.webp?v=20261214" alt="Carrito de compras y presupuesto en tiempo real en Tasa VE" width="640" height="1387" loading="lazy">
               </div>
             </div>
           </article>
 
-          <!-- Story 4: Calendario y Flotante -->
-          <article class="story-card story-indigo">
-            <div class="story-top">
-              <span class="story-tag">Calendario y Flotante</span>
-              <div class="story-switch" data-target="shot-cal" role="group" aria-label="Vista de Calendario o Flotante">
-                <button type="button" class="story-sw-btn is-active" aria-pressed="true" data-src="assets/screens/screen_calendario.webp?v=20261128b" data-alt="Calendario bancario e historial de tasas en Tasa VE" data-card="false">Calendario</button>
-                <button type="button" class="story-sw-btn" aria-pressed="false" data-src="assets/screens/screen_flotante.webp?v=20261128b" data-alt="Conversor flotante rápido de Tasa VE" data-card="false">Flotante</button>
+          <!-- 3. Negocio: Cuentas, Venta y PNG -->
+          <article class="feature-card">
+            <div>
+              <div class="feature-top">
+                <span class="feature-label">03 · Mi Negocio</span>
+                <div class="seg-switch" data-target="shot-negocio" role="group" aria-label="Vista de Negocio">
+                  <button type="button" class="seg-btn is-active" aria-pressed="true" data-src="assets/screens/screen_cuentas.webp?v=20261214" data-alt="Tarjetas deslizables de Pago Móvil, Cuenta Bancaria, Zelle y Binance en Mis Cuentas" data-card="false">Cuentas</button>
+                  <button type="button" class="seg-btn" aria-pressed="false" data-src="assets/screens/screen_venta.webp?v=20261214" data-alt="Cuenta de Venta con cesta de productos y abonos multimoneda en Tasa VE" data-card="false">Venta</button>
+                  <button type="button" class="seg-btn" aria-pressed="false" data-src="assets/screens/screen_tarjeta.webp?v=20261214" data-alt="Tarjeta PNG de cobro generada por Tasa VE" data-card="true">Tarjeta</button>
+                </div>
+              </div>
+              <h3 class="feature-title">Cuentas ilimitadas, cesta de venta y tarjeta PNG</h3>
+              <p class="feature-desc">Desliza entre tus cuentas de Pago Móvil, Zelle o Binance, arma la venta con abonos mixtos en $, Bs., €, USDT o COP y comparte el comprobante junto al texto de pago listo para pegar.</p>
+            </div>
+            <div class="feature-shot-wrap">
+              <div class="feature-shot-frame">
+                <img id="shot-negocio" src="assets/screens/screen_cuentas.webp?v=20261214" alt="Tarjetas deslizables de Pago Móvil, Cuenta Bancaria, Zelle y Binance en Mis Cuentas" width="640" height="1387" loading="lazy">
               </div>
             </div>
-            <h3 class="story-title">Feriados bancarios y calculadora encima de tus chats</h3>
-            <p class="story-desc">Revisa feriados bancarios e historial de tasas por fecha gratis. Con Ultra, activa la notificación flotante para calcular y copiar tu Pago Móvil sin salir de WhatsApp.</p>
-            <div class="story-shot-wrap">
-              <div class="story-shot-frame">
-                <img id="shot-cal" src="assets/screens/screen_calendario.webp?v=20261128b" alt="Calendario bancario e historial de tasas en Tasa VE" width="560" height="1169" loading="lazy">
+          </article>
+
+          <!-- 4. Saldos y Extras -->
+          <article class="feature-card">
+            <div>
+              <div class="feature-top">
+                <span class="feature-label">04 · Saldos y Extras</span>
+                <div class="seg-switch" data-target="shot-extras" role="group" aria-label="Vista de Saldos o Extras">
+                  <button type="button" class="seg-btn is-active" aria-pressed="true" data-src="assets/screens/screen_saldos.webp?v=20261214" data-alt="Control de Saldos y Vueltos con actualización diaria en Bs." data-card="false">Saldos</button>
+                  <button type="button" class="seg-btn" aria-pressed="false" data-src="assets/screens/screen_extras.webp?v=20261214" data-alt="Gráfica de 7 días, dividir cuenta y alertas en Extras" data-card="false">Extras</button>
+                </div>
+              </div>
+              <h3 class="feature-title">Vueltos pendientes, gráfica de 7 días y dividir cuenta</h3>
+              <p class="feature-desc">Anota lo que te deben o debes entregar en divisas y deja que los bolívares se actualicen solos cada día. Compara pagos en efectivo vs Pago Móvil y divide cuentas grupales.</p>
+            </div>
+            <div class="feature-shot-wrap">
+              <div class="feature-shot-frame">
+                <img id="shot-extras" src="assets/screens/screen_saldos.webp?v=20261214" alt="Control de Saldos y Vueltos con actualización diaria en Bs." width="640" height="1387" loading="lazy">
               </div>
             </div>
           </article>
@@ -251,211 +268,205 @@
       </div>
     </section>
 
-    <!-- PLANS (#planes) — MONTHLY FIRST ($0.99 / mes) -->
-    <section id="planes" class="section">
+    <!-- PLANES -->
+    <section id="planes" class="section section-muted">
       <div class="container">
         <div class="plans-header">
           <div class="section-head" style="margin-bottom:0;">
-            <span class="section-kicker">Planes</span>
-            <h2 class="section-title">Empieza gratis, sube a Ultra cuando lo necesites</h2>
+            <h2 class="section-title">Empieza gratis, pasa a Ultra solo si lo necesitas</h2>
+            <p class="section-sub">Cuentas bancarias ilimitadas y herramientas clave disponibles desde el plan gratuito.</p>
           </div>
 
           <div class="billing-switch" role="group" aria-label="Frecuencia de suscripción Ultra">
             <button type="button" class="billing-btn is-active" data-billing="monthly" aria-pressed="true">Mensual</button>
-            <button type="button" class="billing-btn" data-billing="yearly" aria-pressed="false">Anual · Ahorra 33%</button>
+            <button type="button" class="billing-btn" data-billing="yearly" aria-pressed="false">Anual · -33%</button>
           </div>
         </div>
 
         <div class="plans-grid">
-          <!-- Free Plan Card -->
-          <article class="plan-free">
-            <div class="plan-free-top">
-              <h3 class="plan-free-name">Plan Gratuito</h3>
-              <div class="plan-free-price">$0 <small>siempre</small></div>
+          <article class="plan-card">
+            <div class="plan-head">
+              <h3 class="plan-name">Plan Gratuito</h3>
             </div>
-
-            <ul class="plan-free-list">
+            <div class="plan-price-row">
+              <div>
+                <span class="plan-price-big">$0</span>
+                <span class="plan-price-period">para siempre</span>
+              </div>
+              <p class="plan-price-note">Con anuncios discretos o pase opcional de 4h sin anuncios.</p>
+            </div>
+            <ul class="plan-list">
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Conversor rápido en $, €, Bs., USDT y pesos colombianos (COP)</span>
+                <span>Conversor $, €, Bs., USDT y COP + Semáforo de Brecha y tasa de mañana</span>
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Calendario bancario con historial, ¿Qué me conviene más? y ¿Dividimos la cuenta?</span>
+                <span><strong>Cuentas bancarias ilimitadas</strong> (Pago Móvil, Transferencia, Zelle, Binance)</span>
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Saca tu cuenta, 1 perfil bancario y botón Compartir perfil</span>
+                <span>Cuenta de Venta y Vuelto, Calendario BCV, Dividir cuenta y Comparar pagos</span>
               </li>
               <li>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Hasta 5 productos en carrito, 3 escaneos diarios y Widget Tasas del Día</span>
+                <span>Hasta 5 productos en carrito, 3 escaneos diarios y 3 registros activos en Saldos</span>
               </li>
             </ul>
-
-            <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="plan-free-cta play-official-btn">
-              <img src="assets/google-play-icon.png" alt="" class="play-tri" width="16" height="16" aria-hidden="true">
-              <span>Descarga gratis en Play Store</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="btn-secondary">
+              <span>Descargar gratis en Google Play</span>
             </a>
           </article>
 
-          <!-- Silk Orange Ultra Card -->
-          <article class="plan-ultra">
-            <div class="plan-ultra-top">
-              <h3 class="plan-ultra-name">Tasa VE Ultra</h3>
-              <span class="plan-ultra-badge">Sin anuncios</span>
+          <article class="plan-card plan-ultra">
+            <div class="plan-head">
+              <h3 class="plan-name">Tasa VE Ultra</h3>
+              <span class="plan-tag">Sin publicidad</span>
             </div>
-
             <div class="plan-price-row">
               <div>
                 <span class="plan-price-big" id="ultra-price-val">$0.99</span>
                 <span class="plan-price-period" id="ultra-price-period">/ mes</span>
               </div>
-              <p class="plan-price-note" id="ultra-price-note">Cancela cuando quieras desde Google Play, sin permanencia.</p>
+              <p class="plan-price-note" id="ultra-price-note">Cancela en cualquier momento desde Google Play, sin permanencia.</p>
             </div>
-
-            <div class="plan-ultra-includes">Todo lo del Plan Gratuito, más:</div>
-
-            <ul class="plan-ultra-list">
+            <ul class="plan-list">
               <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Cero publicidad en toda la app, siempre</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Cero anuncios en toda la aplicación</span>
               </li>
               <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Notificación flotante con tasas fijas, calculadora rápida y Pago Móvil en 1 toque</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Muestra el QR oficial de tu banco con el monto desde Cuentas + Marca propia en PNG</span>
               </li>
               <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Escáner de precios con cámara sin límite diario</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Carrito, escáner OCR y Saldos y Vueltos ilimitados + abonos parciales en Bs.</span>
               </li>
               <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Carrito inteligente sin límite de productos</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Registro de ventas del día, alertas de brecha, aviso BCV mañana y lector OCR de capturas</span>
               </li>
               <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Perfiles bancarios ilimitados y Perfil personalizado con tu nombre y foto o logo</span>
-              </li>
-              <li>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Widget Calculadora y Perfiles directo en tu pantalla de inicio</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Notificación flotante en vivo y Widget Calculadora + Cuentas en pantalla de inicio</span>
               </li>
             </ul>
-
-            <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="plan-ultra-cta play-official-btn">
-              <img src="assets/google-play-icon.png" alt="" class="play-tri" width="16" height="16" aria-hidden="true">
-              <span>Descargar gratis y activar Ultra en la app</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="btn-primary">
+              <span>Descargar y activar Ultra en la app</span>
             </a>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- QUIÉNES SOMOS (#nosotros) -->
-    <section id="nosotros" class="section">
+    <!-- PRIVACIDAD Y TRANSPARENCIA -->
+    <section id="privacidad" class="section">
       <div class="container">
-        <div class="about-card">
-          <div class="about-copy">
-            <span class="section-kicker">Quiénes somos</span>
-            <h2 class="section-title">Hecha en Venezuela para simplificar tus cuentas</h2>
-            <p><strong>Tasa VE</strong> es un proyecto independiente hecho en Venezuela para consultar tasas de referencia, llevar tus cuentas claras y pasar tus datos de pago desde un solo lugar.</p>
-            <p>No pedimos registro ni manejamos cuentas en servidores propios: tus perfiles, carrito e historial se quedan únicamente en tu dispositivo Android.</p>
-          </div>
+        <header class="section-head">
+          <h2 class="section-title">Tus datos bancarios nunca salen de tu teléfono</h2>
+          <p class="section-sub">Tasa VE no pide contraseñas ni tiene servidores propios de cuentas. Funciona como tu agenda y calculadora local.</p>
+        </header>
 
-          <div class="about-pillars">
-            <div class="pillar-item">
-              <strong>Privacidad primero</strong>
-              <span>Tus perfiles de Pago Móvil, banco, Zelle o Binance nunca salen de tu teléfono y puedes ocultarlos en pantalla con el botón de privacidad visual.</span>
-            </div>
-            <div class="pillar-item">
-              <strong>100 % informativa</strong>
-              <span>Somos una herramienta de cálculo y referencia: no procesamos dinero, transferencias ni operaciones bancarias.</span>
-            </div>
-            <div class="pillar-item">
-              <strong>Soporte directo</strong>
-              <span>¿Ideas o fallas? Escríbenos directo desde la app o a <a href="mailto:soporte@tasave.net" style="color:var(--accent-bright);font-weight:700;">soporte@tasave.net</a>.</span>
-            </div>
-          </div>
+        <div class="pillars-grid">
+          <article class="pillar-card">
+            <svg class="pillar-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <h3 class="pillar-title">100% local en Android</h3>
+            <p class="pillar-desc">Tus cuentas de Pago Móvil, QR guardado, historial, carrito, ventas del día y saldos viven únicamente en tu dispositivo, excluidos del respaldo en la nube.</p>
+          </article>
+
+          <article class="pillar-card">
+            <svg class="pillar-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <h3 class="pillar-title">Sin claves ni intermediación</h3>
+            <p class="pillar-desc">Nunca solicitamos usuarios ni contraseñas bancarias. Tampoco procesamos transferencias, liquidaciones ni custodiamos dinero.</p>
+          </article>
+
+          <article class="pillar-card">
+            <svg class="pillar-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <h3 class="pillar-title">Útil incluso sin señal</h3>
+            <p class="pillar-desc">Cada actualización guarda las tasas más recientes en caché local para que sigas convirtiendo, escaneando precios y cobrando aun sin internet.</p>
+          </article>
+        </div>
+
+        <div class="privacy-cta-row">
+          <p>Consulta el detalle completo de permisos, Google Play Data Safety y condiciones de uso.</p>
+          <a href="privacy-policy.html" class="text-link">Leer Política de Privacidad y Términos &rarr;</a>
         </div>
       </div>
     </section>
 
-    <!-- FAQ (#faq) -->
-    <section id="faq" class="section">
+    <!-- FAQ -->
+    <section id="faq" class="section section-muted">
       <div class="container">
         <header class="section-head">
-          <span class="section-kicker">Preguntas frecuentes</span>
-          <h2 class="section-title">Dudas comunes antes de descargar</h2>
+          <h2 class="section-title">Preguntas frecuentes</h2>
         </header>
 
         <div class="faq-list">
           <div class="faq-item is-open">
             <button type="button" class="faq-trigger" aria-expanded="true">
-              <span>¿Funciona cuando no tengo señal ni internet?</span>
-              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <span>¿Mis datos bancarios se suben a algún servidor?</span>
+              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="faq-panel">
-              Sí. Tasa VE guarda en tu teléfono las últimas tasas consultadas para que el conversor, el carrito, el escáner de precios, el calendario, Extras y tus perfiles sigan funcionando incluso sin conexión.
+              No. Tasa VE no usa cuentas de usuario ni guarda tus datos bancarios en la nube. Tus cuentas de Pago Móvil, Banco, Zelle, Binance y tu imagen de QR se almacenan únicamente en el almacenamiento privado de tu teléfono, y jamás pedimos contraseñas bancarias.
             </div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-trigger" aria-expanded="false">
-              <span>¿Dónde se guardan mis perfiles de Pago Móvil, banco, Zelle o Binance?</span>
-              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <span>¿Cuántas cuentas bancarias puedo guardar gratis?</span>
+              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="faq-panel">
-              Exclusivamente en el almacenamiento privado de tu teléfono Android, sin cuentas ni servidores propios y excluidos del respaldo automático en la nube. También puedes ocultarlos en pantalla al instante con el botón de privacidad.
+              Ilimitadas. Desde la versión 2.0 puedes crear, deslizar y copiar todas tus cuentas personales o de negocio en el Plan Gratuito sin restricciones.
             </div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-trigger" aria-expanded="false">
-              <span>¿Cómo funciona el autocompletado bancario al compartir mi perfil?</span>
-              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <span>¿Cómo funciona el botón Compartir en Negocio → Venta?</span>
+              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="faq-panel">
-              Al pulsar <strong>Compartir perfil</strong>, la app envía tu tarjeta visual junto con un texto limpio que incluye solo los datos necesarios (código de banco, cédula, teléfono y monto) para que apps bancarias como BDV, Banesco, Mercantil o Bancamiga autocompleten los campos al pegar.
+              Genera una tarjeta PNG limpia con el detalle de tu venta, abonos y restante o vuelto, y adjunta únicamente el texto listo para pegar de la cuenta seleccionada para que tu cliente pague sin errores en su banco.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>¿Funciona cuando no tengo internet ni datos móviles?</span>
+              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="faq-panel">
+              Sí. La aplicación guarda las últimas tasas consultadas en caché local para que el Conversor, el Carrito, el escáner OCR, el Calendario, Mis Cuentas, Venta y Saldos sigan funcionando sin conexión.
             </div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-trigger" aria-expanded="false">
               <span>¿El escáner de precios lee códigos QR o sube fotos?</span>
-              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="faq-panel">
-              No lee códigos QR ni códigos de barras; reconoce únicamente números visibles en etiquetas o pantallas de lectores de precios. Todo el procesamiento se realiza localmente en tu equipo con Google ML Kit y nunca graba video ni sube fotos a ningún tipo de servidor.
-            </div>
-          </div>
-
-          <div class="faq-item">
-            <button type="button" class="faq-trigger" aria-expanded="false">
-              <span>¿Tasa VE procesa transferencias o maneja dinero?</span>
-              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-            <div class="faq-panel">
-              No. Tasa VE es una aplicación 100 % informativa de cálculo y organización personal. No somos banco, billetera ni pasarela, y cualquier operación la realizas directamente desde tu propia entidad o plataforma.
+              No lee códigos QR ni graba video. Reconoce únicamente números visibles en habladores o etiquetas de precio directamente en tu teléfono con Google ML Kit, sin subir fotos a ningún servidor.
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- CLOSING DOWNLOAD -->
+    <!-- CLOSING CTA -->
     <section id="descargar" class="section">
       <div class="container">
-        <div class="closing-dock">
-          <h2>Descarga Tasa VE gratis en tu Android</h2>
-          <p>Descárgala en Android y úsala al momento, sin registro.</p>
-
-          <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="play-btn-primary play-official-btn" aria-label="Descarga gratis en Play Store">
-            <img src="assets/google-play-icon.png" alt="" class="play-tri" width="22" height="22" aria-hidden="true">
-            <span>Descarga gratis en Play Store</span>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <div class="closing-box">
+          <div class="closing-copy">
+            <h2>Descarga Tasa VE en Android</h2>
+            <p>Empieza gratis en segundos, sin registros ni formularios.</p>
+          </div>
+          <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="btn-primary">
+            <img src="assets/google-play-icon.png" alt="" width="18" height="18" aria-hidden="true">
+            <span>Ir a Google Play</span>
           </a>
         </div>
       </div>
@@ -463,31 +474,30 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container">
-      <p>Tasa VE es una herramienta informativa de cálculo financiero. No procesa pagos, transferencias ni fondos.</p>
+    <div class="container footer-inner">
+      <p class="footer-note">Tasa VE es una herramienta informativa de cálculo financiero y organización local. No procesa pagos, transferencias ni fondos.</p>
       <div class="footer-links">
-        <a href="https://www.instagram.com/tasa.ve/" target="_blank" rel="noopener noreferrer">Instagram @tasa.ve</a>
-        <a href="https://www.tiktok.com/@tasa.ve" target="_blank" rel="noopener noreferrer">TikTok @tasa.ve</a>
-        <a href="privacy-policy.html">Política de Privacidad</a>
-        <a href="privacy-policy.html#terminos">Términos de Uso</a>
+        <a href="https://www.instagram.com/tasa.ve/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a href="https://www.tiktok.com/@tasa.ve" target="_blank" rel="noopener noreferrer">TikTok</a>
+        <a href="privacy-policy.html">Privacidad</a>
+        <a href="privacy-policy.html#terminos">Términos</a>
         <a href="mailto:soporte@tasave.net">soporte@tasave.net</a>
       </div>
     </div>
   </footer>
 
-  <!-- MOBILE STICKY THUMB-ZONE BAR -->
+  <!-- MOBILE STICKY BAR -->
   <div id="mobile-sticky-bar" class="mobile-sticky-bar" role="region" aria-label="Descarga rápida de Tasa VE">
     <div class="sticky-left">
-      <img src="assets/app_icon_512x512.png" alt="Ícono oficial de Tasa VE" width="36" height="36">
-      <strong class="sticky-brand-only">Tasa VE</strong>
+      <img src="assets/app_icon_512x512.png" alt="Tasa VE" width="34" height="34">
+      <strong class="sticky-brand">Tasa VE</strong>
     </div>
-    <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="sticky-btn play-official-btn" aria-label="Descarga en Play Store">
-      <img src="assets/google-play-icon.png" alt="" class="play-tri" width="15" height="15" aria-hidden="true">
-      <span>Descarga en Play Store</span>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <a href="https://play.google.com/store/apps/details?id=com.julcer26.tasave&amp;referrer=utm_source%3Dweb%26utm_medium%3Dlanding" target="_blank" rel="noopener noreferrer" class="sticky-btn">
+      <img src="assets/google-play-icon.png" alt="" width="14" height="14" aria-hidden="true">
+      <span>Descargar</span>
     </a>
   </div>
 
-  <script src="script.js?v=20261128b" defer></script>
+  <script src="script.js?v=20261214" defer></script>
 </body>
 </html>
