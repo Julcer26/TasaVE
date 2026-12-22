@@ -5,10 +5,16 @@ import android.content.SharedPreferences
 import com.julcer26.tasave.BuildConfig
 import com.julcer26.tasave.billing.BillingManager
 import com.julcer26.tasave.ultra.CartItem
+import com.julcer26.tasave.ultra.DailySaleRecord
+import com.julcer26.tasave.ultra.DebtCurrency
+import com.julcer26.tasave.ultra.DebtDirection
+import com.julcer26.tasave.ultra.DebtLedgerEntry
+import com.julcer26.tasave.ultra.DebtPaymentRecord
 import com.julcer26.tasave.ultra.PagoMovilInfo
 import com.julcer26.tasave.ultra.PaymentMethodProfile
 import com.julcer26.tasave.ultra.PaymentMethodType
 import com.julcer26.tasave.ultra.RateSnapshot
+import com.julcer26.tasave.ultra.SpreadAlertConfig
 import com.julcer26.tasave.ultra.UltraMath
 import com.julcer26.tasave.ultra.UserTier
 import com.julcer26.tasave.ultra.VENEZUELAN_BANKS
@@ -64,6 +70,13 @@ class LocalStorageHelper(context: Context) {
         private const val KEY_AD_FREE_PASS_CLAIMED_DATE = "ad_free_pass_claimed_date"
         private const val KEY_BCV_TOMORROW_ALERT_ENABLED = "bcv_tomorrow_alert_enabled"
         private const val KEY_LAST_ALERTED_BCV_DATE_ISO = "last_alerted_bcv_date_iso"
+        private const val KEY_SPREAD_ALERT_ENABLED = "ultra_spread_alert_enabled"
+        private const val KEY_SPREAD_ALERT_LOW_PCT = "ultra_spread_alert_low_pct"
+        private const val KEY_SPREAD_ALERT_HIGH_PCT = "ultra_spread_alert_high_pct"
+        private const val KEY_SPREAD_ALERT_LAST_TS = "ultra_spread_alert_last_ts"
+        private const val KEY_SPREAD_ALERT_LAST_DIR = "ultra_spread_alert_last_dir"
+        private const val KEY_DEBT_LEDGER_JSON = "debt_ledger_entries_json"
+        private const val KEY_DAILY_SALES_JSON = "ultra_daily_sales_json"
         private const val KEY_DISMISSED_WHATSAPP_TIP = "dismissed_whatsapp_tip"
         private const val KEY_DISMISSED_WIDGET_TIP = "dismissed_widget_tip"
         private const val KEY_V14_TRIAL_PAYWALL_SHOWN = "v14_trial_paywall_shown"
@@ -760,5 +773,165 @@ class LocalStorageHelper(context: Context) {
 
     fun setHideSensitiveData(hidden: Boolean) {
         prefs.edit().putBoolean(KEY_HIDE_SENSITIVE_DATA, hidden).apply()
+    }
+
+    // --- Spread Traffic Light Alert Config (Ultra) ---
+    fun getSpreadAlertConfig(): SpreadAlertConfig {
+        return SpreadAlertConfig(
+            enabled = prefs.getBoolean(KEY_SPREAD_ALERT_ENABLED, false),
+            lowThresholdPct = prefs.getInt(KEY_SPREAD_ALERT_LOW_PCT, 10).coerceIn(2, 40),
+            highThresholdPct = prefs.getInt(KEY_SPREAD_ALERT_HIGH_PCT, 18).coerceIn(5, 60)
+        )
+    }
+
+    fun saveSpreadAlertConfig(config: SpreadAlertConfig) {
+        prefs.edit()
+            .putBoolean(KEY_SPREAD_ALERT_ENABLED, config.enabled)
+            .putInt(KEY_SPREAD_ALERT_LOW_PCT, config.lowThresholdPct.coerceIn(2, 40))
+            .putInt(KEY_SPREAD_ALERT_HIGH_PCT, config.highThresholdPct.coerceIn(5, 60))
+            .apply()
+    }
+
+    fun getLastSpreadAlertTsMs(): Long = prefs.getLong(KEY_SPREAD_ALERT_LAST_TS, 0L)
+
+    fun getLastSpreadAlertDir(): String = prefs.getString(KEY_SPREAD_ALERT_LAST_DIR, "") ?: ""
+
+    fun markSpreadAlertSent(direction: String, nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putLong(KEY_SPREAD_ALERT_LAST_TS, nowMs)
+            .putString(KEY_SPREAD_ALERT_LAST_DIR, direction)
+            .apply()
+    }
+
+    // --- Debt & Change Ledger ("Cuaderno de Cobros y Vueltos") ---
+    fun getDebtLedgerEntries(): List<DebtLedgerEntry> {
+        val raw = prefs.getString(KEY_DEBT_LEDGER_JSON, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val dir = runCatching {
+                        DebtDirection.valueOf(obj.optString("direction", DebtDirection.OWED_TO_ME.name))
+                    }.getOrDefault(DebtDirection.OWED_TO_ME)
+                    val cur = runCatching {
+                        DebtCurrency.valueOf(obj.optString("currency", DebtCurrency.USD_BCV.name))
+                    }.getOrDefault(DebtCurrency.USD_BCV)
+                    val payArr = obj.optJSONArray("payments")
+                    val payments = buildList {
+                        if (payArr != null) {
+                            for (j in 0 until payArr.length()) {
+                                val pObj = payArr.getJSONObject(j)
+                                add(
+                                    DebtPaymentRecord(
+                                        id = pObj.optLong("id", j.toLong() + 1L),
+                                        amountOriginal = pObj.optDouble("amountOriginal", 0.0),
+                                        amountVes = pObj.optDouble("amountVes", 0.0),
+                                        rateUsed = pObj.optDouble("rateUsed", 0.0),
+                                        note = pObj.optString("note", ""),
+                                        timestampMs = pObj.optLong("timestampMs", System.currentTimeMillis())
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    add(
+                        DebtLedgerEntry(
+                            id = obj.getLong("id"),
+                            personName = obj.optString("personName", "").trim(),
+                            direction = dir,
+                            currency = cur,
+                            originalAmount = obj.optDouble("originalAmount", 0.0).coerceAtLeast(0.0),
+                            note = obj.optString("note", ""),
+                            payments = payments,
+                            isSettled = obj.optBoolean("isSettled", false),
+                            createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
+                            settledAtMs = if (obj.has("settledAtMs") && !obj.isNull("settledAtMs")) {
+                                obj.optLong("settledAtMs")
+                            } else null
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveDebtLedgerEntries(entries: List<DebtLedgerEntry>) {
+        val arr = JSONArray()
+        entries.forEach { entry ->
+            val payArr = JSONArray()
+            entry.payments.forEach { p ->
+                payArr.put(
+                    JSONObject().apply {
+                        put("id", p.id)
+                        put("amountOriginal", p.amountOriginal)
+                        put("amountVes", p.amountVes)
+                        put("rateUsed", p.rateUsed)
+                        put("note", p.note)
+                        put("timestampMs", p.timestampMs)
+                    }
+                )
+            }
+            arr.put(
+                JSONObject().apply {
+                    put("id", entry.id)
+                    put("personName", entry.personName)
+                    put("direction", entry.direction.name)
+                    put("currency", entry.currency.name)
+                    put("originalAmount", entry.originalAmount)
+                    put("note", entry.note)
+                    put("payments", payArr)
+                    put("isSettled", entry.isSettled)
+                    put("createdAtMs", entry.createdAtMs)
+                    if (entry.settledAtMs != null) {
+                        put("settledAtMs", entry.settledAtMs)
+                    }
+                }
+            )
+        }
+        prefs.edit().putString(KEY_DEBT_LEDGER_JSON, arr.toString()).apply()
+    }
+
+    // --- Daily Sales Log ("Registro de Ventas del Día") ---
+    fun getDailySales(): List<DailySaleRecord> {
+        val raw = prefs.getString(KEY_DAILY_SALES_JSON, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        DailySaleRecord(
+                            id = obj.getLong("id"),
+                            amountVes = obj.optDouble("amountVes", 0.0),
+                            amountUsd = obj.optDouble("amountUsd", 0.0),
+                            itemsSummary = obj.optString("itemsSummary", ""),
+                            itemsCount = obj.optInt("itemsCount", 1),
+                            profileLabel = obj.optString("profileLabel", ""),
+                            timestampMs = obj.optLong("timestampMs", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveDailySales(sales: List<DailySaleRecord>) {
+        val trimmed = sales.take(200)
+        val arr = JSONArray()
+        trimmed.forEach { s ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", s.id)
+                    put("amountVes", s.amountVes)
+                    put("amountUsd", s.amountUsd)
+                    put("itemsSummary", s.itemsSummary)
+                    put("itemsCount", s.itemsCount)
+                    put("profileLabel", s.profileLabel)
+                    put("timestampMs", s.timestampMs)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_DAILY_SALES_JSON, arr.toString()).apply()
     }
 }

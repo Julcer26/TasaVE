@@ -2,11 +2,11 @@ package com.julcer26.tasave.ultra
 
 import androidx.compose.runtime.Immutable
 
-enum class AppTab(val label: String) {
-    CONVERTER("Conversor"),
-    CART("Carrito"),
-    MARKET("Extras"),
-    CHECKOUT("Perfiles")
+enum class AppTab(val label: String, val shortLabel: String) {
+    CONVERTER("Conversor", "Conversor"),
+    CART("Carrito", "Carrito"),
+    MARKET("Extras", "Extras"),
+    CHECKOUT("Perfiles", "Cuentas")
 }
 
 enum class UserTier {
@@ -313,7 +313,7 @@ object UltraMath {
     }
 
     fun canAddPaymentProfile(currentCount: Int, isUltraUser: Boolean): Boolean {
-        return isUltraUser || currentCount < FREE_PAYMENT_PROFILES_MAX
+        return true
     }
 
     fun calculateMixedPayment(
@@ -593,4 +593,111 @@ data class MultiCurrencySplitResult(
     val perPersonUsdt: Double,
     val totalCop: Double,
     val perPersonCop: Double
+)
+
+// --- Spread Traffic Light & Ultra Spread Alerts ---
+
+enum class SpreadLevel(val label: String) {
+    LOW("Brecha baja"),
+    MEDIUM("Brecha moderada"),
+    HIGH("Brecha alta")
+}
+
+@Immutable
+data class SpreadAlertConfig(
+    val enabled: Boolean = false,
+    val lowThresholdPct: Int = 10,
+    val highThresholdPct: Int = 18
+)
+
+// --- Debt & Change Ledger ("Cuaderno de Cobros y Vueltos") ---
+
+enum class DebtDirection(val label: String) {
+    OWED_TO_ME("A favor"),
+    I_OWE("Por entregar")
+}
+
+enum class DebtCurrency(val code: String, val chipLabel: String, val symbol: String) {
+    USD_BCV("USD_BCV", "USD BCV", "$"),
+    EUR_BCV("EUR_BCV", "EUR BCV", "€"),
+    USDT("USDT", "USDT", "₮"),
+    VES("VES", "Bs.", "Bs.")
+}
+
+@Immutable
+data class DebtPaymentRecord(
+    val id: Long,
+    val amountOriginal: Double,
+    val amountVes: Double,
+    val rateUsed: Double,
+    val note: String = "",
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class DebtLedgerEntry(
+    val id: Long,
+    val personName: String,
+    val direction: DebtDirection,
+    val currency: DebtCurrency,
+    val originalAmount: Double,
+    val note: String = "",
+    val payments: List<DebtPaymentRecord> = emptyList(),
+    val isSettled: Boolean = false,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val settledAtMs: Long? = null
+) {
+    val paidOriginal: Double
+        get() = payments.sumOf { it.amountOriginal }.coerceAtLeast(0.0)
+
+    val remainingOriginal: Double
+        get() = if (isSettled) 0.0 else (originalAmount - paidOriginal).coerceAtLeast(0.0)
+
+    val progressFraction: Float
+        get() = when {
+            isSettled -> 1f
+            originalAmount <= 0.0 -> 0f
+            else -> (paidOriginal / originalAmount).toFloat().coerceIn(0f, 1f)
+        }
+
+    fun rateFor(usdBcv: Double, eurBcv: Double, usdt: Double): Double = when (currency) {
+        DebtCurrency.USD_BCV -> usdBcv
+        DebtCurrency.EUR_BCV -> eurBcv
+        DebtCurrency.USDT -> usdt
+        DebtCurrency.VES -> 1.0
+    }
+
+    fun remainingVes(usdBcv: Double, eurBcv: Double, usdt: Double): Double {
+        if (isSettled) return 0.0
+        val r = rateFor(usdBcv, eurBcv, usdt)
+        return if (currency == DebtCurrency.VES) remainingOriginal else remainingOriginal * r
+    }
+
+    fun originalVes(usdBcv: Double, eurBcv: Double, usdt: Double): Double {
+        val r = rateFor(usdBcv, eurBcv, usdt)
+        return if (currency == DebtCurrency.VES) originalAmount else originalAmount * r
+    }
+
+    fun remainingUsdEquivalent(usdBcv: Double, eurBcv: Double, usdt: Double): Double {
+        if (isSettled || usdBcv <= 0.0) return 0.0
+        return when (currency) {
+            DebtCurrency.USD_BCV -> remainingOriginal
+            DebtCurrency.USDT -> remainingOriginal
+            DebtCurrency.EUR_BCV -> if (eurBcv > 0.0) (remainingOriginal * eurBcv) / usdBcv else remainingOriginal
+            DebtCurrency.VES -> remainingOriginal / usdBcv
+        }
+    }
+}
+
+const val FREE_LEDGER_ACTIVE_LIMIT = 3
+
+@Immutable
+data class DailySaleRecord(
+    val id: Long,
+    val amountVes: Double,
+    val amountUsd: Double,
+    val itemsSummary: String,
+    val itemsCount: Int = 1,
+    val profileLabel: String = "",
+    val timestampMs: Long = System.currentTimeMillis()
 )

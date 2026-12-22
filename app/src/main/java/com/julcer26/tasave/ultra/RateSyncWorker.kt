@@ -50,6 +50,7 @@ class RateSyncWorker(
         TasaVeRatesWidgetProvider.updateAllWidgets(appContext)
         PersistentRateNotificationManager.sync(appContext)
         PersistentRateNotificationManager.showBcvTomorrowAlertIfNew(appContext)
+        PersistentRateNotificationManager.showSpreadAlertIfTriggered(appContext)
         return Result.success()
     }
 
@@ -66,14 +67,17 @@ class RateSyncWorker(
             val isUltra = storage.isEffectiveUltraActive()
             val notifOn = isUltra && storage.isPersistentRateNotifEnabled()
             val alertOn = isUltra && storage.isBcvTomorrowAlertEnabled()
-            return hasWidgets || notifOn || alertOn
+            val spreadAlertOn = isUltra && storage.getSpreadAlertConfig().enabled
+            return hasWidgets || notifOn || alertOn || spreadAlertOn
         }
 
         fun syncSchedule(context: Context) {
             val storage = LocalStorageHelper(context)
             val enabled = shouldRunBackgroundSync(context, storage)
             val fastInterval = storage.isEffectiveUltraActive() &&
-                (storage.isPersistentRateNotifEnabled() || storage.isBcvTomorrowAlertEnabled())
+                (storage.isPersistentRateNotifEnabled() ||
+                    storage.isBcvTomorrowAlertEnabled() ||
+                    storage.getSpreadAlertConfig().enabled)
             scheduleOrCancel(context, enabled, intervalHours = if (fastInterval) 1L else 2L)
         }
 

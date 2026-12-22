@@ -33,6 +33,8 @@ object PersistentRateNotificationManager {
     const val NOTIFICATION_ID = 2002
     const val BCV_ALERT_CHANNEL_ID = "tasave_bcv_tomorrow_alert"
     const val BCV_ALERT_NOTIFICATION_ID = 2003
+    const val SPREAD_ALERT_CHANNEL_ID = "tasave_spread_alert"
+    const val SPREAD_ALERT_NOTIFICATION_ID = 2004
 
     fun canShowPersistentNotification(
         isUltraActive: Boolean,
@@ -226,6 +228,84 @@ object PersistentRateNotificationManager {
             NotificationManagerCompat.from(context).notify(BCV_ALERT_NOTIFICATION_ID, notification)
             storage.setLastAlertedBcvDateIso(nextDateIso)
             com.julcer26.tasave.analytics.AnalyticsTracker.logBcvTomorrowAlertSent(context)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun showSpreadAlertIfTriggered(context: Context): Boolean {
+        val storage = LocalStorageHelper(context)
+        if (!storage.isEffectiveUltraActive()) return false
+        val config = storage.getSpreadAlertConfig()
+        if (!config.enabled) return false
+        if (!hasNotificationPermission(context)) return false
+
+        val bundle = storage.getAllCachedRates()
+        val bcv = bundle.usdBcv.rate
+        val usdt = bundle.usdtParalelo.rate
+        if (bcv <= 0.0 || usdt <= 0.0) return false
+
+        val spreadPct = ((usdt - bcv) / bcv) * 100.0
+        val direction = when {
+            spreadPct <= config.lowThresholdPct -> "LOW"
+            spreadPct >= config.highThresholdPct -> "HIGH"
+            else -> return false
+        }
+
+        val now = System.currentTimeMillis()
+        val cooldownMs = 12L * 60L * 60L * 1000L
+        if (storage.getLastSpreadAlertDir() == direction && (now - storage.getLastSpreadAlertTsMs()) < cooldownMs) {
+            return false
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (manager != null && manager.getNotificationChannel(SPREAD_ALERT_CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    SPREAD_ALERT_CHANNEL_ID,
+                    "Alertas de brecha BCV/USDT (Ultra)",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Aviso cuando la brecha cambiaria cruza tu umbral personalizado."
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+
+        val spreadStr = VeNumberFormat.formatPercent(spreadPct, 1)
+        val title = if (direction == "LOW") {
+            "Brecha baja hoy ($spreadStr%)"
+        } else {
+            "Brecha alta hoy ($spreadStr%)"
+        }
+        val body = if (direction == "LOW") {
+            "Bajó de tu límite (${config.lowThresholdPct}%). BCV Bs. ${VeNumberFormat.formatRate(bcv, 2)} vs USDT Bs. ${VeNumberFormat.formatRate(usdt, 2)}."
+        } else {
+            "Superó tu límite (${config.highThresholdPct}%). Pagar a BCV usando USDT rinde más hoy."
+        }
+
+        val openIntent = android.content.Intent(context, com.julcer26.tasave.MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            305,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, SPREAD_ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(SPREAD_ALERT_NOTIFICATION_ID, notification)
+            storage.markSpreadAlertSent(direction, now)
             true
         } catch (_: SecurityException) {
             false

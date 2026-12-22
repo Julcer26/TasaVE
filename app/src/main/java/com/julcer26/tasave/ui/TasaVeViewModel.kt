@@ -150,6 +150,18 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
     private val _bcvTomorrowAlertEnabled = MutableStateFlow(localStorageHelper.isBcvTomorrowAlertEnabled())
     val bcvTomorrowAlertEnabled: StateFlow<Boolean> = _bcvTomorrowAlertEnabled.asStateFlow()
 
+    // Spread Traffic Light Alert Config (Ultra opt-in)
+    private val _spreadAlertConfig = MutableStateFlow(localStorageHelper.getSpreadAlertConfig())
+    val spreadAlertConfig: StateFlow<com.julcer26.tasave.ultra.SpreadAlertConfig> = _spreadAlertConfig.asStateFlow()
+
+    // Debt & Change Ledger ("Saldos y Vueltos")
+    private val _debtLedgerEntries = MutableStateFlow(localStorageHelper.getDebtLedgerEntries())
+    val debtLedgerEntries: StateFlow<List<com.julcer26.tasave.ultra.DebtLedgerEntry>> = _debtLedgerEntries.asStateFlow()
+
+    // Daily Sales Log ("Registro de Ventas del Día")
+    private val _dailySales = MutableStateFlow(localStorageHelper.getDailySales())
+    val dailySales: StateFlow<List<com.julcer26.tasave.ultra.DailySaleRecord>> = _dailySales.asStateFlow()
+
     // Dismissible contextual tips
     private val _whatsappTipDismissed = MutableStateFlow(localStorageHelper.isWhatsappTipDismissed())
     val whatsappTipDismissed: StateFlow<Boolean> = _whatsappTipDismissed.asStateFlow()
@@ -782,6 +794,173 @@ class TasaVeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.clearHistory()
         }
+    }
+
+    fun updateSpreadAlertConfig(config: com.julcer26.tasave.ultra.SpreadAlertConfig) {
+        val safeLow = config.lowThresholdPct.coerceIn(2, 40)
+        val safeHigh = config.highThresholdPct.coerceIn((safeLow + 1).coerceAtLeast(5), 60)
+        val normalized = config.copy(lowThresholdPct = safeLow, highThresholdPct = safeHigh)
+        _spreadAlertConfig.value = normalized
+        localStorageHelper.saveSpreadAlertConfig(normalized)
+        com.julcer26.tasave.ultra.RateSyncWorker.syncSchedule(getApplication())
+    }
+
+    fun addDebtEntry(
+        personName: String,
+        direction: com.julcer26.tasave.ultra.DebtDirection,
+        currency: com.julcer26.tasave.ultra.DebtCurrency,
+        amount: Double,
+        note: String
+    ): Boolean {
+        val cleanName = personName.trim()
+        if (cleanName.isBlank() || !amount.isFinite() || amount <= 0.0) return false
+        val activeCount = _debtLedgerEntries.value.count { !it.isSettled }
+        if (!isUltraUser.value && activeCount >= com.julcer26.tasave.ultra.FREE_LEDGER_ACTIVE_LIMIT) {
+            return false
+        }
+        val newEntry = com.julcer26.tasave.ultra.DebtLedgerEntry(
+            id = System.currentTimeMillis(),
+            personName = cleanName.take(48),
+            direction = direction,
+            currency = currency,
+            originalAmount = amount,
+            note = note.trim().take(120)
+        )
+        val updated = listOf(newEntry) + _debtLedgerEntries.value
+        _debtLedgerEntries.value = updated
+        localStorageHelper.saveDebtLedgerEntries(updated)
+        return true
+    }
+
+    fun editDebtEntry(
+        entryId: Long,
+        personName: String,
+        direction: com.julcer26.tasave.ultra.DebtDirection,
+        currency: com.julcer26.tasave.ultra.DebtCurrency,
+        amount: Double,
+        note: String
+    ) {
+        val cleanName = personName.trim()
+        if (cleanName.isBlank() || !amount.isFinite() || amount <= 0.0) return
+        val updated = _debtLedgerEntries.value.map { entry ->
+            if (entry.id == entryId) {
+                val nowSettled = entry.paidOriginal >= amount - 0.005
+                entry.copy(
+                    personName = cleanName.take(48),
+                    direction = direction,
+                    currency = currency,
+                    originalAmount = amount,
+                    note = note.trim().take(120),
+                    isSettled = if (nowSettled) true else entry.isSettled
+                )
+            } else entry
+        }
+        _debtLedgerEntries.value = updated
+        localStorageHelper.saveDebtLedgerEntries(updated)
+    }
+
+    fun addDebtPayment(
+        entryId: Long,
+        amountInput: Double,
+        paidInVes: Boolean,
+        note: String
+    ): Boolean {
+        if (!amountInput.isFinite() || amountInput <= 0.0) return false
+        val usdBcv = getEffectiveUsdBcv()?.rate ?: _uiState.value.usdBcv?.rate ?: 0.0
+        val eurBcv = getEffectiveEurBcv()?.rate ?: _uiState.value.eurBcv?.rate ?: 0.0
+        val usdt = _uiState.value.usdtParalelo?.rate ?: 0.0
+
+        val updated = _debtLedgerEntries.value.map { entry ->
+            if (entry.id != entryId) {
+                entry
+            } else {
+                val rate = entry.rateFor(usdBcv, eurBcv, usdt).coerceAtLeast(0.0)
+                val amountOriginal = when {
+                    entry.currency == com.julcer26.tasave.ultra.DebtCurrency.VES -> amountInput
+                    paidInVes && rate > 0.0 -> amountInput / rate
+                    else -> amountInput
+                }
+                val amountVes = when {
+                    entry.currency == com.julcer26.tasave.ultra.DebtCurrency.VES -> amountInput
+                    paidInVes -> amountInput
+                    else -> amountInput * rate
+                }
+                val record = com.julcer26.tasave.ultra.DebtPaymentRecord(
+                    id = System.currentTimeMillis(),
+                    amountOriginal = amountOriginal,
+                    amountVes = amountVes,
+                    rateUsed = rate,
+                    note = note.trim().take(80)
+                )
+                val newPayments = entry.payments + record
+                val totalPaid = newPayments.sumOf { it.amountOriginal }
+                val fullySettled = totalPaid >= entry.originalAmount - 0.005
+                entry.copy(
+                    payments = newPayments,
+                    isSettled = fullySettled,
+                    settledAtMs = if (fullySettled) System.currentTimeMillis() else null
+                )
+            }
+        }
+        _debtLedgerEntries.value = updated
+        localStorageHelper.saveDebtLedgerEntries(updated)
+        return true
+    }
+
+    fun toggleDebtSettled(entryId: Long) {
+        val updated = _debtLedgerEntries.value.map { entry ->
+            if (entry.id == entryId) {
+                val nextSettled = !entry.isSettled
+                entry.copy(
+                    isSettled = nextSettled,
+                    settledAtMs = if (nextSettled) System.currentTimeMillis() else null
+                )
+            } else entry
+        }
+        _debtLedgerEntries.value = updated
+        localStorageHelper.saveDebtLedgerEntries(updated)
+    }
+
+    fun deleteDebtEntry(entryId: Long) {
+        val updated = _debtLedgerEntries.value.filterNot { it.id == entryId }
+        _debtLedgerEntries.value = updated
+        localStorageHelper.saveDebtLedgerEntries(updated)
+    }
+
+    fun recordDailySale(
+        amountVes: Double,
+        amountUsd: Double,
+        itemsSummary: String,
+        itemsCount: Int = 1,
+        profileLabel: String = ""
+    ) {
+        if (!amountVes.isFinite() || amountVes <= 0.0) return
+        val record = com.julcer26.tasave.ultra.DailySaleRecord(
+            id = System.currentTimeMillis(),
+            amountVes = amountVes,
+            amountUsd = amountUsd.coerceAtLeast(0.0),
+            itemsSummary = itemsSummary.trim().take(120),
+            itemsCount = itemsCount.coerceAtLeast(1),
+            profileLabel = profileLabel.trim().take(48)
+        )
+        val updated = listOf(record) + _dailySales.value
+        _dailySales.value = updated
+        localStorageHelper.saveDailySales(updated)
+    }
+
+    fun deleteDailySale(saleId: Long) {
+        val updated = _dailySales.value.filterNot { it.id == saleId }
+        _dailySales.value = updated
+        localStorageHelper.saveDailySales(updated)
+    }
+
+    fun clearTodaySales() {
+        val todayPrefix = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val updated = _dailySales.value.filterNot {
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it.timestampMs)) == todayPrefix
+        }
+        _dailySales.value = updated
+        localStorageHelper.saveDailySales(updated)
     }
 
     fun getSelectedRateValue(): Double {

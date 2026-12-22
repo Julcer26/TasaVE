@@ -75,9 +75,12 @@ import com.julcer26.tasave.data.RateInfo
 import com.julcer26.tasave.ultra.AppTab
 import com.julcer26.tasave.ultra.CartTab
 import com.julcer26.tasave.ultra.CheckoutTab
+import com.julcer26.tasave.ultra.DebtLedgerTab
 import com.julcer26.tasave.ultra.MarketTab
 import com.julcer26.tasave.ultra.PlansComparisonDialog
 import com.julcer26.tasave.ultra.RateSnapshot
+import com.julcer26.tasave.ultra.SpreadInsightDialog
+import com.julcer26.tasave.ultra.SpreadTrafficLightBanner
 import com.julcer26.tasave.ultra.UltraMath
 import com.julcer26.tasave.ultra.UserTier
 import java.text.SimpleDateFormat
@@ -125,6 +128,10 @@ fun TasaVeScreen(
     val customBrandLogoRevision by viewModel.customBrandLogoRevision.collectAsStateWithLifecycle()
     val persistentNotifEnabled by viewModel.persistentNotifEnabled.collectAsStateWithLifecycle()
     val bcvTomorrowAlertEnabled by viewModel.bcvTomorrowAlertEnabled.collectAsStateWithLifecycle()
+    val spreadAlertConfig by viewModel.spreadAlertConfig.collectAsStateWithLifecycle()
+    val debtLedgerEntries by viewModel.debtLedgerEntries.collectAsStateWithLifecycle()
+    val dailySales by viewModel.dailySales.collectAsStateWithLifecycle()
+    val todaySales = remember(dailySales) { com.julcer26.tasave.ultra.filterTodaySales(dailySales) }
     val analyticsEnabled by viewModel.analyticsEnabled.collectAsStateWithLifecycle()
     val whatsappTipDismissed by viewModel.whatsappTipDismissed.collectAsStateWithLifecycle()
     val widgetTipDismissed by viewModel.widgetTipDismissed.collectAsStateWithLifecycle()
@@ -157,6 +164,8 @@ fun TasaVeScreen(
     var showPlansDialog by remember { mutableStateOf(false) }
     var paywallTriggerSource by remember { mutableStateOf("manual") }
     var showCalendarDialog by remember { mutableStateOf(false) }
+    var showSpreadDialog by remember { mutableStateOf(false) }
+    var accountsSubTab by remember { mutableIntStateOf(0) } // 0 = Mis Perfiles, 1 = Saldos y Vueltos
 
     val openPaywall: (String) -> Unit = { source ->
         paywallTriggerSource = source
@@ -475,11 +484,12 @@ fun TasaVeScreen(
             )
         },
         bottomBar = {
+            val activeLedgerCount = remember(debtLedgerEntries) { debtLedgerEntries.count { !it.isSettled } }
             val navItems = listOf(
-                Triple(AppTab.CONVERTER, Icons.Default.CurrencyExchange, AppTab.CONVERTER.label),
-                Triple(AppTab.CART, Icons.Default.ShoppingCart, AppTab.CART.label),
-                Triple(AppTab.MARKET, Icons.Default.GridView, AppTab.MARKET.label),
-                Triple(AppTab.CHECKOUT, Icons.Default.Badge, AppTab.CHECKOUT.label)
+                Triple(AppTab.CONVERTER, Icons.Default.CurrencyExchange, AppTab.CONVERTER.shortLabel),
+                Triple(AppTab.CART, Icons.Default.ShoppingCart, AppTab.CART.shortLabel),
+                Triple(AppTab.MARKET, Icons.Default.GridView, AppTab.MARKET.shortLabel),
+                Triple(AppTab.CHECKOUT, Icons.Default.Badge, AppTab.CHECKOUT.shortLabel)
             )
             val dockContainerColor = if (isDark) Color(0xF50D131D) else Color(0xFFFFFFFF)
             val dockBorderColor = if (isDark) Color(0x18FFFFFF) else Color(0x1A0F172A)
@@ -518,6 +528,11 @@ fun TasaVeScreen(
                                 animationSpec = tween(durationMillis = 200),
                                 label = "floatingNavItemTint"
                             )
+                            val badgeCount = when (tab) {
+                                AppTab.CART -> cartItems.sumOf { it.quantity }
+                                AppTab.CHECKOUT -> activeLedgerCount
+                                else -> 0
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -537,7 +552,7 @@ fun TasaVeScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    if (tab == AppTab.CART && cartItems.isNotEmpty()) {
+                                    if (badgeCount > 0) {
                                         BadgedBox(
                                             badge = {
                                                 Badge(
@@ -545,7 +560,7 @@ fun TasaVeScreen(
                                                     contentColor = if (selected) Color(0xFF34D399) else Color(0xFF04130D)
                                                 ) {
                                                     Text(
-                                                        text = "${cartItems.sumOf { it.quantity }}",
+                                                        text = if (badgeCount > 99) "99+" else "$badgeCount",
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -655,28 +670,112 @@ fun TasaVeScreen(
                     )
                 }
                 AppTab.CHECKOUT -> {
-                    CheckoutTab(
-                        isDark = isDark,
-                        isUltraUser = isUltraUser,
-                        isAdFreePassActive = isAdFreePassActive,
-                        ultraPrice = ultraMonthlyPrice,
-                        uiState = uiState,
-                        effectiveUsdBcv = viewModel.getEffectiveUsdBcv(),
-                        effectiveEurBcv = viewModel.getEffectiveEurBcv(),
-                        cartTotalUsd = viewModel.getCartTotalUsd(),
-                        paymentProfiles = paymentProfiles,
-                        selectedProfileId = selectedPaymentProfileId,
-                        onSelectProfile = { viewModel.selectPaymentProfile(it) },
-                        onSaveProfile = { viewModel.savePaymentProfile(it) },
-                        onDeleteProfile = { viewModel.deletePaymentProfile(it) },
-                        customBrandName = customBrandName,
-                        customBrandLogoRevision = customBrandLogoRevision,
-                        onSaveCustomBrandName = { viewModel.saveCustomBrandName(it) },
-                        onImportCustomBrandLogo = { viewModel.importCustomBrandLogo(it) },
-                        onRemoveCustomBrandLogo = { viewModel.removeCustomBrandLogo() },
-                        onOpenPlans = { openPaywall("profile_limit") },
-                        onOpenPlansWithTrigger = { trigger -> openPaywall(trigger) }
-                    )
+                    val activeLedgerCount = remember(debtLedgerEntries) { debtLedgerEntries.count { !it.isSettled } }
+                    val segBg = if (isDark) Color(0xFF141821) else Color(0xFFE2E8F0)
+                    val segActiveBg = if (isDark) Color(0xFF1F2736) else Color.White
+                    val segBorder = if (isDark) Color(0x1FFFFFFF) else Color(0x1A0F172A)
+
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(segBg)
+                                .border(1.dp, segBorder, RoundedCornerShape(14.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(
+                                0 to "Mis Datos",
+                                1 to "Venta",
+                                2 to if (activeLedgerCount > 0) "Saldos ($activeLedgerCount)" else "Saldos"
+                            ).forEach { (idx, title) ->
+                                val isSel = accountsSubTab == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isSel) segActiveBg else Color.Transparent)
+                                        .clickable { accountsSubTab = idx }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = title,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) Color(0xFF10B981) else textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        if (accountsSubTab == 0 || accountsSubTab == 1) {
+                            CheckoutTab(
+                                isDark = isDark,
+                                isUltraUser = isUltraUser,
+                                isAdFreePassActive = isAdFreePassActive,
+                                ultraPrice = ultraMonthlyPrice,
+                                uiState = uiState,
+                                effectiveUsdBcv = viewModel.getEffectiveUsdBcv(),
+                                effectiveEurBcv = viewModel.getEffectiveEurBcv(),
+                                cartTotalUsd = viewModel.getCartTotalUsd(),
+                                paymentProfiles = paymentProfiles,
+                                selectedProfileId = selectedPaymentProfileId,
+                                onSelectProfile = { viewModel.selectPaymentProfile(it) },
+                                onSaveProfile = { viewModel.savePaymentProfile(it) },
+                                onDeleteProfile = { viewModel.deletePaymentProfile(it) },
+                                customBrandName = customBrandName,
+                                customBrandLogoRevision = customBrandLogoRevision,
+                                onSaveCustomBrandName = { viewModel.saveCustomBrandName(it) },
+                                onImportCustomBrandLogo = { viewModel.importCustomBrandLogo(it) },
+                                onRemoveCustomBrandLogo = { viewModel.removeCustomBrandLogo() },
+                                sectionMode = accountsSubTab,
+                                todaySales = todaySales,
+                                onRecordSale = { ves, usd, summaryTxt, count, profLbl ->
+                                    viewModel.recordDailySale(ves, usd, summaryTxt, count, profLbl)
+                                },
+                                onDeleteSale = { viewModel.deleteDailySale(it) },
+                                onClearTodaySales = { viewModel.clearTodaySales() },
+                                onOpenPlans = { openPaywall("profile_limit") },
+                                onOpenPlansWithTrigger = { trigger -> openPaywall(trigger) }
+                            )
+                        } else {
+                            DebtLedgerTab(
+                                isDark = isDark,
+                                isUltraUser = isUltraUser,
+                                isAdFreePassActive = isAdFreePassActive,
+                                usdBcv = viewModel.getEffectiveUsdBcv()?.rate ?: uiState.usdBcv?.rate ?: 0.0,
+                                eurBcv = viewModel.getEffectiveEurBcv()?.rate ?: uiState.eurBcv?.rate ?: 0.0,
+                                usdt = uiState.usdtParalelo?.rate ?: 0.0,
+                                entries = debtLedgerEntries,
+                                paymentProfiles = paymentProfiles,
+                                selectedProfileId = selectedPaymentProfileId,
+                                customBrandName = customBrandName,
+                                onAddEntry = { name, dir, currency, amount, note ->
+                                    viewModel.addDebtEntry(name, dir, currency, amount, note)
+                                },
+                                onEditEntry = { id, name, dir, currency, amount, note ->
+                                    viewModel.editDebtEntry(id, name, dir, currency, amount, note)
+                                },
+                                onAddPayment = { id, amountInput, paidInVes, note ->
+                                    viewModel.addDebtPayment(id, amountInput, paidInVes, note)
+                                },
+                                onToggleSettled = { id ->
+                                    viewModel.toggleDebtSettled(id)
+                                },
+                                onDeleteEntry = { id ->
+                                    viewModel.deleteDebtEntry(id)
+                                },
+                                onOpenUltra = { source ->
+                                    openPaywall(source)
+                                }
+                            )
+                        }
+                    }
                 }
                 AppTab.CONVERTER -> {
                     Column(
@@ -997,6 +1096,15 @@ fun TasaVeScreen(
             }
 
             val currentRateInfo = viewModel.getSelectedRateInfo()
+
+            // Semáforo de Brecha BCV vs USDT (toque para ver detalle y alertas Ultra)
+            SpreadTrafficLightBanner(
+                isDark = isDark,
+                usdBcv = effectiveUsdBcv?.rate ?: uiState.usdBcv?.rate ?: 0.0,
+                usdt = uiState.usdtParalelo?.rate ?: 0.0,
+                alertEnabled = isUltraUser && spreadAlertConfig.enabled,
+                onClick = { showSpreadDialog = true }
+            )
 
             // 2. STUNNING DIGITAL CONVERSION CONVERTER (GLASSMORPHIC BACKDROP)
 
@@ -2009,13 +2117,32 @@ fun TasaVeScreen(
             currentUsd = viewModel.getEffectiveUsdBcv()?.rate ?: uiState.usdBcv?.rate ?: 0.0,
             currentEur = viewModel.getEffectiveEurBcv()?.rate ?: uiState.eurBcv?.rate ?: 0.0,
             currentUsdt = uiState.usdtParalelo?.rate ?: 0.0,
-            onApplyQuickAmount = { amountUsd, useUsdt ->
+            onApplyQuickAmount = { amountVal, rateKey ->
                 currentTab = AppTab.CONVERTER
-                viewModel.selectRate(if (useUsdt) "USDT" else "USD_BCV")
-                viewModel.updateForeignAmount(amountUsd)
+                viewModel.selectRate(rateKey)
+                viewModel.updateForeignAmount(amountVal)
                 showCalendarDialog = false
             },
             onDismiss = { showCalendarDialog = false }
+        )
+    }
+
+    if (showSpreadDialog) {
+        SpreadInsightDialog(
+            isDark = isDark,
+            isUltraUser = isUltraUser,
+            usdBcv = viewModel.getEffectiveUsdBcv()?.rate ?: uiState.usdBcv?.rate ?: 0.0,
+            usdt = uiState.usdtParalelo?.rate ?: 0.0,
+            snapshots = rateSnapshots,
+            alertConfig = spreadAlertConfig,
+            onUpdateAlertConfig = { updated ->
+                viewModel.updateSpreadAlertConfig(updated)
+            },
+            onOpenUltra = {
+                showSpreadDialog = false
+                openPaywall("spread_alert")
+            },
+            onDismiss = { showSpreadDialog = false }
         )
     }
 
@@ -3730,7 +3857,7 @@ private fun BcvCalendarDialog(
     currentUsd: Double,
     currentEur: Double,
     currentUsdt: Double,
-    onApplyQuickAmount: (amountUsd: String, useUsdt: Boolean) -> Unit,
+    onApplyQuickAmount: (amount: String, rateKey: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3760,7 +3887,7 @@ private fun BcvCalendarDialog(
     }
 
     var quickUsdText by remember { mutableStateOf("10") }
-    var quickUseUsdt by remember { mutableStateOf(false) }
+    var quickRateKey by remember { mutableStateOf("USD_BCV") }
 
     val dayLookup = remember(selectedDay, snapshots, currentUsd, currentEur, currentUsdt) {
         BcvCalendarHelper.lookupRateForDate(
@@ -4004,14 +4131,89 @@ private fun BcvCalendarDialog(
                         }
                     }
 
-                    // Cálculo rápido en el día elegido
+                    // Cálculo rápido en el día elegido (USD BCV, EUR BCV o USDT)
                     val quickAmt = VeNumberFormat.parseFlexibleDouble(quickUsdText) ?: 0.0
-                    val chosenRate = if (quickUseUsdt) dayLookup.usdt else dayLookup.usdBcv
+                    val chosenRate = when (quickRateKey) {
+                        "EUR_BCV" -> dayLookup.eurBcv
+                        "USDT" -> dayLookup.usdt
+                        else -> dayLookup.usdBcv
+                    }
+                    val todayRateForKey = when (quickRateKey) {
+                        "EUR_BCV" -> currentEur
+                        "USDT" -> currentUsdt
+                        else -> currentUsd
+                    }
+                    val chosenSymbol = when (quickRateKey) {
+                        "EUR_BCV" -> "€"
+                        "USDT" -> "USDT"
+                        else -> "$"
+                    }
+                    val chosenLabel = when (quickRateKey) {
+                        "EUR_BCV" -> "EUR BCV"
+                        "USDT" -> "USDT"
+                        else -> "USD BCV"
+                    }
+                    val chosenAccent = when (quickRateKey) {
+                        "EUR_BCV" -> Color(0xFF60A5FA)
+                        "USDT" -> amber
+                        else -> emeraldLight
+                    }
                     val quickBs = quickAmt * chosenRate
+                    val todayBs = quickAmt * todayRateForKey
+                    val diffBs = todayBs - quickBs
+                    val diffPct = if (quickBs > 0.01) (diffBs / quickBs) * 100.0 else 0.0
+                    val showTodayComparison = quickAmt > 0.0 &&
+                        todayRateForKey > 0.0 &&
+                        chosenRate > 0.0 &&
+                        kotlin.math.abs(todayRateForKey - chosenRate) >= 0.01
+
+                    // Selector compacto de 3 monedas
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDark) Color(0xFF1F2028) else Color(0xFFF1F5F9))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            Triple("USD_BCV", "USD BCV", emeraldLight),
+                            Triple("EUR_BCV", "EUR BCV", Color(0xFF60A5FA)),
+                            Triple("USDT", "USDT", amber)
+                        ).forEach { (key, chipLabel, chipAccent) ->
+                            val isSelected = quickRateKey == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(
+                                        if (isSelected) chipAccent.copy(alpha = if (isDark) 0.22f else 0.16f)
+                                        else Color.Transparent
+                                    )
+                                    .border(
+                                        width = if (isSelected) 1.dp else 0.dp,
+                                        color = if (isSelected) chipAccent.copy(alpha = 0.75f) else Color.Transparent,
+                                        shape = RoundedCornerShape(9.dp)
+                                    )
+                                    .clickable { quickRateKey = key }
+                                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = chipLabel,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = if (isSelected) chipAccent else textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
@@ -4022,7 +4224,7 @@ private fun BcvCalendarDialog(
                                 }
                             },
                             visualTransformation = VenezuelanNumberVisualTransformation,
-                            label = { Text("Cálculo rápido ($)") },
+                            label = { Text("Monto ($chosenSymbol)", maxLines = 1) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f)
@@ -4032,45 +4234,67 @@ private fun BcvCalendarDialog(
                             horizontalAlignment = Alignment.End
                         ) {
                             Text(
-                                text = if (quickUseUsdt) "A tasa USDT:" else "A tasa BCV:",
+                                text = "A tasa $chosenLabel:",
                                 fontSize = 10.sp,
                                 color = textSecondary,
-                                modifier = Modifier.clickable { quickUseUsdt = !quickUseUsdt }
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Bs. ${VeNumberFormat.formatMoney(quickBs)}",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = emeraldLight,
+                                color = chosenAccent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { quickUseUsdt = !quickUseUsdt },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                    if (showTodayComparison) {
+                        val sign = if (diffPct >= 0.0) "+" else ""
+                        val diffColor = if (diffPct >= 0.0) amber else emeraldLight
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(diffColor.copy(alpha = 0.11f))
+                                .border(1.dp, diffColor.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (quickUseUsdt) "Ver en BCV" else "Ver en USDT",
+                                text = "Con tasa de hoy:",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textSecondary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Bs. ${VeNumberFormat.formatMoney(todayBs)} ($sign${VeNumberFormat.formatPercent(diffPct, 1)}%)",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.ExtraBold,
+                                color = diffColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Button(
-                            onClick = { onApplyQuickAmount(quickUsdText, quickUseUsdt) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = Color.Black)
-                        ) {
-                            Text("Pasar al conversor", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
+                    }
+
+                    Button(
+                        onClick = { onApplyQuickAmount(quickUsdText, quickRateKey) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = Color.Black)
+                    ) {
+                        Text(
+                            text = "Pasar al conversor ($chosenLabel)",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

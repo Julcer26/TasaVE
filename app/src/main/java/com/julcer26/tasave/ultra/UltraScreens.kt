@@ -2718,6 +2718,11 @@ fun CheckoutTab(
     onSaveCustomBrandName: (String) -> Unit = {},
     onImportCustomBrandLogo: (Uri) -> Boolean = { false },
     onRemoveCustomBrandLogo: () -> Unit = {},
+    sectionMode: Int = 0, // 0 = Mis Datos, 1 = Pago Mixto
+    todaySales: List<DailySaleRecord> = emptyList(),
+    onRecordSale: (amountVes: Double, amountUsd: Double, summary: String, itemsCount: Int, profileLabel: String) -> Unit = { _, _, _, _, _ -> },
+    onDeleteSale: (Long) -> Unit = {},
+    onClearTodaySales: () -> Unit = {},
     onOpenPlans: () -> Unit,
     onOpenPlansWithTrigger: ((String) -> Unit)? = null
 ) {
@@ -2748,6 +2753,12 @@ fun CheckoutTab(
     val selectedProfile = remember(paymentProfiles, selectedProfileId) {
         paymentProfiles.firstOrNull { it.id == selectedProfileId }
     }
+    var saleBasketItems by remember { mutableStateOf<List<CartItem>>(emptyList()) }
+    var nextSaleItemId by remember { mutableStateOf(1L) }
+    var showAddSaleItemDialog by remember { mutableStateOf(false) }
+    var showQrPaymentDialog by remember { mutableStateOf(false) }
+    var qrProfileOverrideId by remember { mutableStateOf<Long?>(null) }
+    var showSalesLogDialog by remember { mutableStateOf(false) }
 
     val activeRate = when (selectedRateKey) {
         "EUR_BCV" -> effectiveEurBcv?.rate ?: 1.0
@@ -2761,7 +2772,14 @@ fun CheckoutTab(
     }
     val rateDecimals = if (selectedRateKey == "USDT") 2 else 4
 
-    val totalUsd = VeNumberFormat.parseFlexibleDouble(totalUsdStr) ?: 0.0
+    val saleBasketTotalUsd = remember(saleBasketItems) {
+        saleBasketItems.sumOf { it.unitPriceUsd * it.quantity }
+    }
+    val totalUsd = if (saleBasketItems.isNotEmpty()) {
+        saleBasketTotalUsd
+    } else {
+        VeNumberFormat.parseFlexibleDouble(totalUsdStr) ?: 0.0
+    }
     val usdBcvRate = effectiveUsdBcv?.rate?.takeIf { it > 0.0 } ?: activeRate
     val eurBcvRate = effectiveEurBcv?.rate?.takeIf { it > 0.0 } ?: activeRate
     val usdtRate = uiState.usdtParalelo?.rate?.takeIf { it > 0.0 } ?: activeRate
@@ -2858,12 +2876,17 @@ fun CheckoutTab(
     ) {
         TopBannerAd(isDark = isDark, isUltraUser = isUltraUser, isAdFreePassActive = isAdFreePassActive)
 
-        // 1. MIS PERFILES FIRST (1-tap Copy + Share for instant Pago Móvil / Zelle / Binance)
-        val profileLimitReached = !isUltraUser && !UltraMath.canAddPaymentProfile(paymentProfiles.size, isUltraUser)
+        DailySalesSummaryStrip(
+            isDark = isDark,
+            todaySales = todaySales,
+            onClick = { showSalesLogDialog = true }
+        )
+
+        // 1. MIS DATOS (Perfiles ilimitados gratis para Pago Móvil / Zelle / Binance)
         val storageHelper = remember(context) { com.julcer26.tasave.data.LocalStorageHelper(context) }
         var hideSensitiveData by remember { mutableStateOf(storageHelper.isHideSensitiveData()) }
 
-        Column(
+        if (sectionMode == 0) Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
@@ -2879,11 +2902,7 @@ fun CheckoutTab(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isUltraUser) {
-                            "Mis Perfiles (${paymentProfiles.size})"
-                        } else {
-                            "Mis Perfiles (${paymentProfiles.size}/${UltraMath.FREE_PAYMENT_PROFILES_MAX} gratis)"
-                        },
+                        text = "Mis Perfiles (${paymentProfiles.size})",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = textPrimary
@@ -2932,29 +2951,20 @@ fun CheckoutTab(
                     }
                     FilledTonalButton(
                         onClick = {
-                            if (profileLimitReached) {
-                                Toast.makeText(
-                                    context,
-                                    "Gratis permite 1 perfil. Ultra desbloquea perfiles ilimitados.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                (onOpenPlansWithTrigger?.invoke("profile_limit") ?: onOpenPlans())
-                            } else {
-                                editingProfile = null
-                                showProfileDialog = true
-                            }
+                            editingProfile = null
+                            showProfileDialog = true
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(
-                            imageVector = if (profileLimitReached) Icons.Default.Lock else Icons.Default.Add,
+                            imageVector = Icons.Default.Add,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (profileLimitReached) "Ultra ∞" else "Nuevo",
+                            text = "Nuevo",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -3032,7 +3042,7 @@ fun CheckoutTab(
                             rawSub
                         }
 
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
@@ -3051,99 +3061,156 @@ fun CheckoutTab(
                                 .clickable {
                                     onSelectProfile(if (isSelected) null else profile.id)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (isSelected) EmeraldLight else textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(badgeBg)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (isSelected) EmeraldLight else textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(badgeBg)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = badgeLabel,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = badgeTextCol
+                                            )
+                                        }
                                         Text(
-                                            text = badgeLabel,
-                                            fontSize = 8.5.sp,
+                                            text = profile.displayTitle(),
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = badgeTextCol
+                                            color = textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Text(
-                                        text = profile.displayTitle(),
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = textPrimary,
+                                        text = sub,
+                                        fontSize = 10.5.sp,
+                                        color = textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = sub,
-                                    fontSize = 10.5.sp,
-                                    color = textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            // 1-tap Copy bank auto-paste button
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x2610B981))
-                                    .clickable {
-                                        val copyText = profile.formatBankAutoPaste().ifBlank { rawSub }
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Perfil Tasa VE", copyText))
-                                        com.julcer26.tasave.analytics.AnalyticsTracker.logProfileCopiedQuick(
-                                            context, "profiles_tab", profile.type.name
-                                        )
-                                        Toast.makeText(context, "Datos copiados listos para tu banco", Toast.LENGTH_SHORT).show()
+                                IconButton(
+                                    onClick = {
+                                        editingProfile = profile
+                                        showProfileDialog = true
                                     },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ContentCopy,
-                                    contentDescription = "Copiar datos",
-                                    tint = EmeraldLight,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Editar",
+                                        tint = textSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteProfile(profile.id) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Eliminar",
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                             }
-                            IconButton(
-                                onClick = {
-                                    editingProfile = profile
-                                    showProfileDialog = true
-                                },
-                                modifier = Modifier.size(30.dp)
+
+                            // Clean 2-button action row: Copiar datos + Mostrar QR
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Editar",
-                                    tint = textSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { onDeleteProfile(profile.id) },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Eliminar",
-                                    tint = Color(0xFFEF4444),
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0x2610B981))
+                                        .clickable {
+                                            val copyText = profile.formatBankAutoPaste().ifBlank { rawSub }
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Perfil Tasa VE", copyText))
+                                            com.julcer26.tasave.analytics.AnalyticsTracker.logProfileCopiedQuick(
+                                                context, "profiles_tab", profile.type.name
+                                            )
+                                            Toast.makeText(context, "Datos copiados listos para tu banco", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = null,
+                                        tint = EmeraldLight,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Copiar datos",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldLight,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                if (profile.type == PaymentMethodType.PAGO_MOVIL) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isDark) Color(0x14FFFFFF) else Color(0x0F0F172A))
+                                            .border(1.dp, borderCol, RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                if (isUltraUser) {
+                                                    qrProfileOverrideId = profile.id
+                                                    showQrPaymentDialog = true
+                                                } else {
+                                                    (onOpenPlansWithTrigger?.invoke("qr_payment_lock") ?: onOpenPlans())
+                                                }
+                                            }
+                                            .padding(vertical = 8.dp, horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isUltraUser) Icons.Default.QrCode2 else Icons.Default.Lock,
+                                            contentDescription = null,
+                                            tint = if (isUltraUser) textPrimary else AmberUltra,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isUltraUser) "Mostrar QR" else "QR ★",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isUltraUser) textPrimary else AmberUltra,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -3151,8 +3218,201 @@ fun CheckoutTab(
             }
         }
 
-        // 2. RATE SELECTOR & SACA TU CUENTA
-        Row(
+        // 2. CESTA DE VENTA + RATE SELECTOR & PAGO MIXTO (only shown in Venta tab)
+        if (sectionMode == 1) Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(cardBg)
+                .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (saleBasketItems.isEmpty()) "Cesta de Venta" else "Cesta de Venta (${saleBasketItems.sumOf { it.quantity }})",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+                    Text(
+                        text = "Agrega productos en vivo para cobrar y registrar",
+                        fontSize = 10.5.sp,
+                        color = textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (saleBasketItems.isNotEmpty()) {
+                        IconButton(
+                            onClick = { saleBasketItems = emptyList() },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Limpiar cesta",
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = { showAddSaleItemDialog = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Producto", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (saleBasketItems.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    saleBasketItems.forEach { item ->
+                        val itemTotalUsd = item.unitPriceUsd * item.quantity
+                        val itemTotalVes = itemTotalUsd * activeRate
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0xFF1B1B21) else Color(0xFFF8FAFC))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.name,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$${VeNumberFormat.formatMoney(itemTotalUsd)} • Bs. ${VeNumberFormat.formatMoney(itemTotalVes)}",
+                                    fontSize = 10.5.sp,
+                                    color = EmeraldLight,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x140F172A))
+                                        .clickable {
+                                            saleBasketItems = if (item.quantity <= 1) {
+                                                saleBasketItems.filterNot { it.id == item.id }
+                                            } else {
+                                                saleBasketItems.map {
+                                                    if (it.id == item.id) it.copy(quantity = it.quantity - 1) else it
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("-", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = textPrimary)
+                                }
+                                Text(
+                                    text = "${item.quantity}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x2610B981))
+                                        .clickable {
+                                            saleBasketItems = saleBasketItems.map {
+                                                if (it.id == item.id) it.copy(quantity = it.quantity + 1) else it
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("+", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Total Cesta + Quick QR button right here
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x1A10B981))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Total cesta", fontSize = 10.sp, color = textSecondary)
+                        Text(
+                            text = "Bs. ${VeNumberFormat.formatMoney(saleBasketTotalUsd * activeRate)}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = EmeraldLight
+                        )
+                    }
+                    Text(
+                        text = "$${VeNumberFormat.formatMoney(saleBasketTotalUsd)}",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textPrimary
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        if (isUltraUser) {
+                            qrProfileOverrideId = selectedProfileId
+                            showQrPaymentDialog = true
+                        } else {
+                            (onOpenPlansWithTrigger?.invoke("qr_payment_lock") ?: onOpenPlans())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald, contentColor = Color(0xFF04130D))
+                ) {
+                    Icon(
+                        imageVector = if (isUltraUser) Icons.Default.QrCode2 else Icons.Default.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isUltraUser) "Mostrar QR y registrar venta" else "Mostrar QR en caja ★ ULTRA",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // 2. RATE SELECTOR & SACA TU CUENTA (only shown in Venta tab)
+        if (sectionMode == 1) Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -3174,7 +3434,7 @@ fun CheckoutTab(
         }
 
         // Inputs Card
-        Column(
+        if (sectionMode == 1) Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
@@ -3453,6 +3713,89 @@ fun CheckoutTab(
             }
         }
 
+        // Solicitud de Pago con QR (Ultra) - in Pago Mixto
+        if (sectionMode == 1) Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(cardBg)
+                .border(
+                    width = 1.dp,
+                    color = if (isUltraUser) Color(0x4D10B981) else borderCol,
+                    shape = RoundedCornerShape(18.dp)
+                )
+                .clickable {
+                    if (isUltraUser) {
+                        qrProfileOverrideId = selectedProfileId
+                        showQrPaymentDialog = true
+                    } else {
+                        (onOpenPlansWithTrigger?.invoke("qr_payment_lock") ?: onOpenPlans())
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (isDark) Color(0xFF070C16) else Color(0xFFF1F5F9))
+                    .border(1.dp, Color(0x4D10B981), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.QrCode2,
+                    contentDescription = "Solicitud de Pago QR",
+                    tint = if (isUltraUser) EmeraldLight else AmberUltra,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Solicitud de pago con QR",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!isUltraUser) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0x2EF59E0B))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "ULTRA",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AmberUltra
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "Muestra tu QR oficial del banco con monto y registra ventas",
+                    fontSize = 10.5.sp,
+                    color = textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = if (isUltraUser) Icons.Default.ChevronRight else Icons.Default.Lock,
+                contentDescription = null,
+                tint = if (isUltraUser) EmeraldLight else AmberUltra,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
         // Custom Brand Header Card for Checkout PNG Cards (Ultra / Business)
         val hasCustomBrandConfigured = isUltraUser && (customLogoPreviewBitmap != null || customBrandName.isNotBlank())
         Row(
@@ -3627,6 +3970,72 @@ fun CheckoutTab(
                 onRemoveCustomBrandLogo()
                 Toast.makeText(context, "Logo personalizado eliminado", Toast.LENGTH_SHORT).show()
             }
+        )
+    }
+
+    if (showAddSaleItemDialog) {
+        CartItemEditorDialog(
+            isDark = isDark,
+            initialItem = null,
+            usdRate = activeRate,
+            onDismiss = { showAddSaleItemDialog = false },
+            onConfirm = { name, amount, isVes, quantity ->
+                val unitUsd = if (isVes && activeRate > 0.0) amount / activeRate else amount
+                if (unitUsd > 0.0) {
+                    val cleanName = name.trim().ifBlank { "Producto ${saleBasketItems.size + 1}" }
+                    saleBasketItems = saleBasketItems + CartItem(
+                        id = nextSaleItemId,
+                        name = cleanName,
+                        unitPriceUsd = unitUsd,
+                        quantity = quantity.coerceAtLeast(1)
+                    )
+                    nextSaleItemId += 1L
+                }
+                showAddSaleItemDialog = false
+            }
+        )
+    }
+
+    if (showQrPaymentDialog) {
+        val basketQty = saleBasketItems.sumOf { it.quantity }.coerceAtLeast(1)
+        val basketSummary = if (saleBasketItems.isNotEmpty()) {
+            saleBasketItems.take(3).joinToString(", ") { item ->
+                if (item.quantity > 1) "${item.quantity}x ${item.name}" else item.name
+            }.let { base ->
+                if (saleBasketItems.size > 3) "$base +${saleBasketItems.size - 3} más" else base
+            }
+        } else ""
+        QrPaymentRequestDialog(
+            isDark = isDark,
+            paymentProfiles = paymentProfiles,
+            initialProfileId = qrProfileOverrideId ?: selectedProfileId,
+            initialAmountUsd = if (totalUsd > 0.005) totalUsd else null,
+            initialConcept = basketSummary,
+            initialItemsCount = basketQty,
+            usdBcv = usdBcvRate,
+            eurBcv = eurBcvRate,
+            usdt = usdtRate,
+            customBrandName = customBrandName,
+            onSaleRegistered = { ves, usd, summaryTxt, count, profLbl ->
+                onRecordSale(ves, usd, summaryTxt, count, profLbl)
+                if (saleBasketItems.isNotEmpty()) {
+                    saleBasketItems = emptyList()
+                }
+            },
+            onDismiss = {
+                showQrPaymentDialog = false
+                qrProfileOverrideId = null
+            }
+        )
+    }
+
+    if (showSalesLogDialog) {
+        DailySalesLogDialog(
+            isDark = isDark,
+            todaySales = todaySales,
+            onDeleteSale = onDeleteSale,
+            onClearToday = onClearTodaySales,
+            onDismiss = { showSalesLogDialog = false }
         )
     }
 
@@ -4421,13 +4830,23 @@ fun PlansComparisonDialog(
         "cart_limit", "cart_tax" ->
             "Suma todo tu mercado sin límites" to "Carrito ilimitado, escáner continuo y cálculo de IVA/IGTF"
         "profile_limit", "brand_lock" ->
-            "Cobra más rápido y profesional" to "Perfiles bancarios ilimitados y tu logo en cada tarjeta"
+            "Presenta tus tarjetas con tu marca" to "Tu logo y nombre comercial en cada tarjeta de pago"
+        "qr_payment_lock" ->
+            "Muestra tu QR del banco con el monto exacto" to "Carga tu QR oficial, muéstralo directo desde el Carrito y lleva tu registro de ventas del día"
         "scanner_limit" ->
             "Escanea precios sin pausas ni límites" to "Escáner continuo directo al carrito y cero anuncios"
         "notif_lock", "widget_lock", "quick_calc_lock" ->
             "Convierte sin salir de tus chats" to "Notificación flotante, calculadora rápida y Widget Ultra"
         "bcv_alert_lock" ->
             "Entérate primero de la tasa BCV" to "Aviso puntual cuando publiquen la tasa de mañana + cero anuncios"
+        "spread_alert" ->
+            "Aprovecha el mejor momento para cambiar" to "Alertas automáticas cuando la brecha BCV/USDT cruce tus límites"
+        "ledger_limit", "ledger_banner" ->
+            "Lleva tus saldos y vueltos sin límite" to "Registros ilimitados, abonos parciales en Bs. y comprobantes con tu marca"
+        "ledger_payment" ->
+            "Registra abonos parciales al cambio del día" to "Descuenta abonos en Bs. o divisas y actualiza el saldo al instante"
+        "ledger_receipt" ->
+            "Comparte comprobantes con tu marca" to "Comprobantes claros y registros ilimitados con Tasa VE Ultra"
         "receipt_ocr_lock" ->
             "Lee capturas de Pago Móvil en 2 seg" to "Detecta el monto en Bs., referencia y equivalente en $ BCV y USDT"
         "v14_welcome_trial" ->
