@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Official TikTok Solid Black Squircle Tile -->
+    <path
+        android:fillColor="#FF010101"
+        android:pathData="M12,0 L36,0 A12,12 0 0,1 48,12 L48,36 A12,12 0 0,1 36,48 L12,48 A12,12 0 0,1 0,36 L0,12 A12,12 0 0,1 12,0 Z" />
+
+    <!-- Subtle top-edge highlight border -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#28FFFFFF"
+        android:strokeWidth="1"
+        android:pathData="M12,0.5 L36,0.5 A11.5,11.5 0 0,1 47.5,12 L47.5,36 A11.5,11.5 0 0,1 36,47.5 L12,47.5 A11.5,11.5 0 0,1 0.5,36 L0.5,12 A11.5,11.5 0 0,1 12,0.5 Z" />
+
+    <!-- Official TikTok Cyan Layer (Offset Top-Left) -->
+    <group
+        android:translateX="8.2"
+        android:translateY="8.4"
+        android:scaleX="1.25"
+        android:scaleY="1.25">
+        <path
+            android:fillColor="#FF25F4EE"
+            android:pathData="M19.59,6.69a4.83,4.83 0,0 1,-3.77 -4.25V2h-3.45v13.67a2.89,2.89 0,0 1,-5.2 1.74,2.89 2.89,0 0,1 2.31,-4.64 2.93,2.93 0,0 1,0.88 0.13V9.4a6.84,6.84 0,0 0,-1 -0.05A6.33,6.33 0,0 0,5 20.1a6.34,6.34 0,0 0,10.86 -4.43v-7a8.16,8.16 0,0 0,4.77 1.52v-3.4a4.85,4.85 0,0 1,-1 -0.1z" />
+    </group>
+
+    <!-- Official TikTok Red/Magenta Layer (Offset Bottom-Right) -->
+    <group
+        android:translateX="10.8"
+        android:translateY="10.6"
+        android:scaleX="1.25"
+        android:scaleY="1.25">
+        <path
+            android:fillColor="#FFFE2C55"
+            android:pathData="M19.59,6.69a4.83,4.83 0,0 1,-3.77 -4.25V2h-3.45v13.67a2.89,2.89 0,0 1,-5.2 1.74,2.89 2.89,0 0,1 2.31,-4.64 2.93,2.93 0,0 1,0.88 0.13V9.4a6.84,6.84 0,0 0,-1 -0.05A6.33,6.33 0,0 0,5 20.1a6.34,6.34 0,0 0,10.86 -4.43v-7a8.16,8.16 0,0 0,4.77 1.52v-3.4a4.85,4.85 0,0 1,-1 -0.1z" />
+    </group>
+
+    <!-- Official TikTok Pure White Center Layer -->
+    <group
+        android:translateX="9.5"
+        android:translateY="9.5"
+        android:scaleX="1.25"
+        android:scaleY="1.25">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M19.59,6.69a4.83,4.83 0,0 1,-3.77 -4.25V2h-3.45v13.67a2.89,2.89 0,0 1,-5.2 1.74,2.89 2.89,0 0,1 2.31,-4.64 2.93,2.93 0,0 1,0.88 0.13V9.4a6.84,6.84 0,0 0,-1 -0.05A6.33,6.33 0,0 0,5 20.1a6.34,6.34 0,0 0,10.86 -4.43v-7a8.16,8.16 0,0 0,4.77 1.52v-3.4a4.85,4.85 0,0 1,-1 -0.1z" />
+    </group>
+</vector>
